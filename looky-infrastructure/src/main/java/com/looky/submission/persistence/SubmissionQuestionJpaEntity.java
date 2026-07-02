@@ -1,8 +1,11 @@
 package com.looky.submission.persistence;
 
+import com.looky.question.domain.TraitCode;
 import com.looky.question.persistence.QuestionJpaEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -39,17 +42,29 @@ public class SubmissionQuestionJpaEntity {
     @Column(name = "question_content_snapshot", nullable = false, columnDefinition = "text")
     private String questionContentSnapshot;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "trait_code_snapshot", nullable = false, length = 40)
+    private TraitCode traitCodeSnapshot;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
     protected SubmissionQuestionJpaEntity() {
     }
 
-    public SubmissionQuestionJpaEntity(SubmissionJpaEntity submission, QuestionJpaEntity question, int sequence, String questionContentSnapshot, OffsetDateTime createdAt) {
+    public SubmissionQuestionJpaEntity(
+            SubmissionJpaEntity submission,
+            QuestionJpaEntity question,
+            int sequence,
+            String questionContentSnapshot,
+            TraitCode traitCodeSnapshot,
+            OffsetDateTime createdAt
+    ) {
         this.submission = submission;
         this.question = question;
         this.sequence = sequence;
         this.questionContentSnapshot = questionContentSnapshot;
+        this.traitCodeSnapshot = traitCodeSnapshot;
         this.createdAt = createdAt;
     }
 
@@ -75,5 +90,9 @@ public class SubmissionQuestionJpaEntity {
 
     public String getQuestionContentSnapshot() {
         return questionContentSnapshot;
+    }
+
+    public TraitCode getTraitCodeSnapshot() {
+        return traitCodeSnapshot;
     }
 }
