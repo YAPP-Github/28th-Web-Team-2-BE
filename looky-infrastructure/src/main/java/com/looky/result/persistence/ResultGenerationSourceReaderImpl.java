@@ -34,7 +34,7 @@ public class ResultGenerationSourceReaderImpl implements ResultGenerationSourceR
                                 answer.getSubmissionQuestion().getSubmission().getId(),
                                 ignored -> labelFor(answer.getSubmissionQuestion().getSubmission().getSubmitterType(), labelsBySubmissionId)
                         ),
-                        answer.getSubmissionQuestion().getQuestion().getTraitCode(),
+                        answer.getSubmissionQuestion().getTraitCodeSnapshot(),
                         answer.getSubmissionQuestion().getQuestionContentSnapshot(),
                         answer.getAnswerContentSnapshot(),
                         List.of()

@@ -7,4 +7,6 @@ import java.util.List;
 
 public interface AnswerOptionJpaRepository extends JpaRepository<AnswerOptionJpaEntity, Long> {
     List<AnswerOptionJpaEntity> findByQuestion_IdInAndActiveTrueOrderByQuestion_IdAscSequenceAsc(Collection<Long> questionIds);
+
+    List<AnswerOptionJpaEntity> findByQuestion_IdInOrderByQuestion_IdAscSequenceAsc(Collection<Long> questionIds);
 }

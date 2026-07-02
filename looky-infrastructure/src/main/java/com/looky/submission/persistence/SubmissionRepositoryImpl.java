@@ -88,6 +88,7 @@ public class SubmissionRepositoryImpl implements SubmissionRepository {
                         questionEntities.get(questions.get(index).questionId()),
                         index + 1,
                         questions.get(index).content(),
+                        questions.get(index).traitCode(),
                         now
                 ))
                 .toList();
@@ -120,7 +121,7 @@ public class SubmissionRepositoryImpl implements SubmissionRepository {
                     List<SubmissionQuestionJpaEntity> submissionQuestions = submissionQuestionJpaRepository.findBySubmission_IdOrderBySequenceAsc(submission.getId());
                     List<Long> questionIds = submissionQuestions.stream().map(SubmissionQuestionJpaEntity::getQuestionId).toList();
                     Map<Long, Set<Long>> answerOptionIdsByQuestionId = answerOptionJpaRepository
-                            .findByQuestion_IdInAndActiveTrueOrderByQuestion_IdAscSequenceAsc(questionIds)
+                            .findByQuestion_IdInOrderByQuestion_IdAscSequenceAsc(questionIds)
                             .stream()
                             .collect(Collectors.groupingBy(
                                     AnswerOptionJpaEntity::getQuestionId,
