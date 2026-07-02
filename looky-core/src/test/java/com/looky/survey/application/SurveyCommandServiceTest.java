@@ -6,7 +6,12 @@ import com.looky.common.exception.ErrorCode;
 import com.looky.common.exception.LookyException;
 import com.looky.question.application.QuestionRecord;
 import com.looky.question.domain.TraitCode;
+import com.looky.result.application.ResultRecord;
+import com.looky.result.application.ResultRepository;
+import com.looky.result.application.ResultQuadrantRecord;
+import com.looky.result.domain.QuadrantWorkStatus;
 import com.looky.result.domain.ResultGenerationPhase;
+import com.looky.result.domain.ResultQuadrantType;
 import com.looky.submission.application.SubmissionQuestionRecord;
 import com.looky.submission.application.SubmissionRecord;
 import com.looky.submission.application.SubmissionRepository;
@@ -53,6 +58,7 @@ class SurveyCommandServiceTest {
     private final FakeQuestionRepository questionRepository = new FakeQuestionRepository();
     private final FakeSubmissionRepository submissionRepository = new FakeSubmissionRepository();
     private final FakeCharacterPackRepository characterPackRepository = new FakeCharacterPackRepository();
+    private final FakeResultRepository resultRepository = new FakeResultRepository();
     private final SurveyCommandService service = new SurveyCommandService(
             surveyRepository,
             questionRepository,
@@ -60,7 +66,8 @@ class SurveyCommandServiceTest {
             characterPackRepository,
             clock,
             new SurveyPolicy(Duration.ofHours(24)),
-            new ResultStatusResolver(submissionRepository, clock)
+            new ResultStatusResolver(submissionRepository, clock),
+            resultRepository
     );
 
     @Test
@@ -96,7 +103,8 @@ class SurveyCommandServiceTest {
                 characterPackRepository,
                 clock,
                 new SurveyPolicy(Duration.ZERO),
-                new ResultStatusResolver(submissionRepository, clock)
+                new ResultStatusResolver(submissionRepository, clock),
+                resultRepository
         );
 
         SurveyCreatedResult result = zeroDelayService.createSurvey(new CreateSurveyCommand("만두"));
@@ -115,6 +123,7 @@ class SurveyCommandServiceTest {
                 clock,
                 new SurveyPolicy(Duration.ofHours(24)),
                 new ResultStatusResolver(submissionRepository, clock),
+                resultRepository,
                 List.of("dup123", "new456")
         );
 
@@ -254,6 +263,7 @@ class SurveyCommandServiceTest {
                 clock,
                 new SurveyPolicy(Duration.ofHours(24)),
                 new ResultStatusResolver(submissionRepository, clock),
+                resultRepository,
                 List.of("survey1", "dup111", "peer22")
         );
         SurveyCreatedResult created = retryingService.createSurvey(new CreateSurveyCommand("만두"));
@@ -320,6 +330,7 @@ class SurveyCommandServiceTest {
         SurveyStatusResult result = service.getSurveyStatus(created.surveyCode());
 
         assertEquals(ResultStatus.WAITING_SELF_RESPONSE, result.resultStatus());
+        assertEquals(null, result.generationPhase());
         assertEquals(false, result.selfSubmitted());
         assertEquals(0, result.peerSubmissionCount());
     }
@@ -334,6 +345,7 @@ class SurveyCommandServiceTest {
         SurveyStatusResult result = service.getSurveyStatus(created.surveyCode());
 
         assertEquals(ResultStatus.COLLECTING_PEER_RESPONSES, result.resultStatus());
+        assertEquals(null, result.generationPhase());
         assertEquals(true, result.selfSubmitted());
         assertEquals(2, result.peerSubmissionCount());
     }
@@ -347,7 +359,8 @@ class SurveyCommandServiceTest {
                 characterPackRepository,
                 clock,
                 new SurveyPolicy(Duration.ZERO),
-                new ResultStatusResolver(submissionRepository, clock)
+                new ResultStatusResolver(submissionRepository, clock),
+                resultRepository
         );
         SurveyCreatedResult created = zeroDelayService.createSurvey(new CreateSurveyCommand("만두"));
         submissionRepository.selfCompleted = true;
@@ -357,6 +370,7 @@ class SurveyCommandServiceTest {
         SurveyStatusResult result = zeroDelayService.getSurveyStatus(created.surveyCode());
 
         assertEquals(ResultStatus.GENERATING, result.resultStatus());
+        assertEquals(ResultGenerationPhase.QUEUED, result.generationPhase());
         assertEquals(2, result.peerSubmissionCount());
         assertEquals(0, result.remainingSecondsToResultOpen());
     }
@@ -389,6 +403,7 @@ class SurveyCommandServiceTest {
 
         assertEquals(4, result.peerSubmissionCount());
         assertEquals(ResultStatus.GENERATING, result.resultStatus());
+        assertEquals(ResultGenerationPhase.QUEUED, result.generationPhase());
     }
 
     @Test
@@ -401,8 +416,37 @@ class SurveyCommandServiceTest {
         SurveyStatusResult result = service.getSurveyStatus(created.surveyCode());
 
         assertEquals(ResultStatus.GENERATING, result.resultStatus());
+        assertEquals(ResultGenerationPhase.QUEUED, result.generationPhase());
         assertEquals(3, result.peerSubmissionCount());
         assertTrue(result.remainingSecondsToResultOpen() > 0);
+    }
+
+    @Test
+    void getSurveyStatusReturnsStoredGenerationPhaseWhenPresent() {
+        SurveyCreatedResult created = service.createSurvey(new CreateSurveyCommand("만두"));
+        surveyRepository.markCollecting(created.surveyId());
+        surveyRepository.updateResultStatus(created.surveyId(), ResultStatus.GENERATING);
+        surveyRepository.updateGenerationPhase(created.surveyId(), ResultGenerationPhase.IMAGE_GENERATING);
+
+        SurveyStatusResult result = service.getSurveyStatus(created.surveyCode());
+
+        assertEquals(ResultStatus.GENERATING, result.resultStatus());
+        assertEquals(ResultGenerationPhase.IMAGE_GENERATING, result.generationPhase());
+    }
+
+    @Test
+    void getSurveyStatusInfersGenerationPhaseFromResultWhenStoredPhaseIsMissing() {
+        SurveyCreatedResult created = service.createSurvey(new CreateSurveyCommand("만두"));
+        surveyRepository.markCollecting(created.surveyId());
+        surveyRepository.updateResultStatus(created.surveyId(), ResultStatus.GENERATING);
+        resultRepository.save(new ResultRecord(1L, created.surveyId(), List.of(
+                new ResultQuadrantRecord(ResultQuadrantType.OPEN, null, null, null, null, null, QuadrantWorkStatus.FAILED, 1)
+        )));
+
+        SurveyStatusResult result = service.getSurveyStatus(created.surveyCode());
+
+        assertEquals(ResultStatus.GENERATING, result.resultStatus());
+        assertEquals(ResultGenerationPhase.RETRYING, result.generationPhase());
     }
 
     private SubmitAnswersCommand answersFrom(SubmissionStartedResult submission) {
@@ -427,9 +471,10 @@ class SurveyCommandServiceTest {
                 Clock clock,
                 SurveyPolicy surveyPolicy,
                 ResultStatusResolver resultStatusResolver,
+                ResultRepository resultRepository,
                 List<String> codes
         ) {
-            super(surveyRepository, questionRepository, submissionRepository, characterPackRepository, clock, surveyPolicy, resultStatusResolver);
+            super(surveyRepository, questionRepository, submissionRepository, characterPackRepository, clock, surveyPolicy, resultStatusResolver, resultRepository);
             this.codes = new ArrayDeque<>(codes);
         }
 
@@ -593,6 +638,49 @@ class SurveyCommandServiceTest {
                 String packKey,
                 String packVersion
         ) {
+            throw new UnsupportedOperationException("not used in survey command tests");
+        }
+    }
+
+    private static final class FakeResultRepository implements ResultRepository {
+        private final Map<Long, ResultRecord> results = new LinkedHashMap<>();
+
+        void save(ResultRecord result) {
+            results.put(result.surveyId(), result);
+        }
+
+        @Override
+        public Optional<ResultRecord> findBySurveyId(Long surveyId) {
+            return Optional.ofNullable(results.get(surveyId));
+        }
+
+        @Override
+        public boolean existsBySurveyId(Long surveyId) {
+            return results.containsKey(surveyId);
+        }
+
+        @Override
+        public boolean hasNarrative(Long surveyId) {
+            throw new UnsupportedOperationException("not used in survey command tests");
+        }
+
+        @Override
+        public void markQuadrantImageReady(Long surveyId, ResultQuadrantType quadrantType, String s3ObjectKey, String selectedVariantKey) {
+            throw new UnsupportedOperationException("not used in survey command tests");
+        }
+
+        @Override
+        public void markQuadrantImageFailed(Long surveyId, ResultQuadrantType quadrantType, String failureReason) {
+            throw new UnsupportedOperationException("not used in survey command tests");
+        }
+
+        @Override
+        public void saveNarrative(Long surveyId, List<com.looky.result.application.ResultAnswerAdjectiveRecord> answers, com.looky.result.application.ResultNarrative narrative, OffsetDateTime now) {
+            throw new UnsupportedOperationException("not used in survey command tests");
+        }
+
+        @Override
+        public void saveReadyResult(Long surveyId, List<ResultQuadrantRecord> quadrants, OffsetDateTime now) {
             throw new UnsupportedOperationException("not used in survey command tests");
         }
     }

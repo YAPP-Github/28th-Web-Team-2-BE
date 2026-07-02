@@ -7,6 +7,9 @@ import com.looky.common.exception.LookyException;
 import com.looky.question.application.QuestionRecord;
 import com.looky.question.application.QuestionRepository;
 import com.looky.question.domain.TraitCode;
+import com.looky.result.application.ResultRecord;
+import com.looky.result.application.ResultRepository;
+import com.looky.result.domain.QuadrantWorkStatus;
 import com.looky.result.domain.ResultGenerationPhase;
 import com.looky.submission.application.SubmissionQuestionRecord;
 import com.looky.submission.application.SubmissionRecord;
@@ -62,6 +65,7 @@ public class SurveyCommandService implements SurveyService {
     private final Clock clock;
     private final SurveyPolicy surveyPolicy;
     private final ResultStatusResolver resultStatusResolver;
+    private final ResultRepository resultRepository;
     private final SecureRandom random = new SecureRandom();
 
     @Override
@@ -179,6 +183,7 @@ public class SurveyCommandService implements SurveyService {
         boolean selfSubmitted = submissionRepository.existsCompletedSelfSubmission(survey.id());
         long peerSubmissionCount = submissionRepository.countCompletedPeerSubmissions(survey.id());
         ResultStatus resultStatus = resultStatusResolver.resolve(survey);
+        ResultGenerationPhase generationPhase = resolveGenerationPhase(survey, resultStatus);
         long remainingSeconds = Math.max(0, Duration.between(OffsetDateTime.now(clock), survey.resultAvailableAt()).toSeconds());
 
         return new SurveyStatusResult(
@@ -186,6 +191,7 @@ public class SurveyCommandService implements SurveyService {
                 survey.userNickname(),
                 survey.surveyStatus(),
                 resultStatus,
+                generationPhase,
                 selfSubmitted,
                 peerSubmissionCount,
                 survey.requiredPeerSubmissionCount(),
@@ -193,6 +199,28 @@ public class SurveyCommandService implements SurveyService {
                 remainingSeconds,
                 survey.surveyCode()
         );
+    }
+
+    private ResultGenerationPhase resolveGenerationPhase(SurveyRecord survey, ResultStatus resultStatus) {
+        if (resultStatus != ResultStatus.GENERATING) {
+            return null;
+        }
+        if (survey.generationPhase() != null) {
+            return survey.generationPhase();
+        }
+        return resultRepository.findBySurveyId(survey.id())
+                .map(this::inferGenerationPhase)
+                .orElse(ResultGenerationPhase.QUEUED);
+    }
+
+    private ResultGenerationPhase inferGenerationPhase(ResultRecord result) {
+        if (result.quadrants().isEmpty()) {
+            return ResultGenerationPhase.NARRATIVE_GENERATING;
+        }
+        if (result.quadrants().stream().anyMatch(quadrant -> quadrant.workStatus() == QuadrantWorkStatus.FAILED)) {
+            return ResultGenerationPhase.RETRYING;
+        }
+        return ResultGenerationPhase.IMAGE_GENERATING;
     }
 
     private List<QuestionRecord> pickQuestions(SubmitterType submitterType) {

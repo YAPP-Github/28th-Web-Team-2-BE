@@ -165,6 +165,7 @@ class SurveyControllerTest {
                         "만두",
                         SurveyStatus.COLLECTING,
                         ResultStatus.COLLECTING_PEER_RESPONSES,
+                        null,
                         true,
                         2,
                         3,
@@ -182,6 +183,7 @@ class SurveyControllerTest {
                 .andExpect(jsonPath("$.payload.userNickname").value("만두"))
                 .andExpect(jsonPath("$.payload.surveyStatus").value("COLLECTING"))
                 .andExpect(jsonPath("$.payload.resultStatus").value("COLLECTING_PEER_RESPONSES"))
+                .andExpect(jsonPath("$.payload.generationPhase").value(nullValue()))
                 .andExpect(jsonPath("$.payload.selfSubmitted").value(true))
                 .andExpect(jsonPath("$.payload.peerSubmissionCount").value(2))
                 .andExpect(jsonPath("$.payload.requiredPeerSubmissionCount").value(3))
@@ -189,6 +191,30 @@ class SurveyControllerTest {
                 .andExpect(jsonPath("$.payload.ownerCode").doesNotExist())
                 .andExpect(jsonPath("$.payload.shareCode").doesNotExist())
                 .andExpect(jsonPath("$.payload.ownerUrl").doesNotExist());
+    }
+
+    @Test
+    void getSurveyStatusReturnsGenerationPhaseWhenGenerationIsInProgress() throws Exception {
+        given(surveyService.getSurveyStatus(SURVEY_CODE))
+                .willReturn(new SurveyStatusResult(
+                        1L,
+                        "만두",
+                        SurveyStatus.COLLECTING,
+                        ResultStatus.GENERATING,
+                        ResultGenerationPhase.IMAGE_GENERATING,
+                        true,
+                        3,
+                        3,
+                        RESULT_AVAILABLE_AT,
+                        0,
+                        SURVEY_CODE
+                ));
+
+        mockMvc.perform(get("/api/v1/surveys/" + SURVEY_CODE + "/status"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payload.resultStatus").value("GENERATING"))
+                .andExpect(jsonPath("$.payload.generationPhase").value("IMAGE_GENERATING"))
+                .andExpect(jsonPath("$.payload.resultUrl").value(nullValue()));
     }
 
     @Test
@@ -229,7 +255,6 @@ class SurveyControllerTest {
                 .willReturn(new SurveyResultResult(
                         SURVEY_CODE,
                         ResultStatus.READY,
-                        null,
                         Map.of(
                                 "OPEN", "https://cdn.looky.my/results/b91/open.png",
                                 "BLIND", "https://cdn.looky.my/results/b91/blind.png",
@@ -299,15 +324,14 @@ class SurveyControllerTest {
                 .willReturn(new SurveyResultResult(
                         SURVEY_CODE,
                         ResultStatus.GENERATING,
-                        null,
-                        ResultGenerationPhase.IMAGE_GENERATING
+                        null
                 ));
 
         mockMvc.perform(get("/api/v1/surveys/" + SURVEY_CODE + "/result"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("success"))
                 .andExpect(jsonPath("$.payload.resultStatus").value("GENERATING"))
-                .andExpect(jsonPath("$.payload.generationPhase").value("IMAGE_GENERATING"))
+                .andExpect(jsonPath("$.payload.generationPhase").doesNotExist())
                 .andExpect(jsonPath("$.payload.quadrantImageUrls").value(nullValue()));
     }
 

@@ -133,18 +133,6 @@ class ResultQueryServiceTest {
 
         assertEquals("b91k2p8xq4z2", result.surveyCode());
         assertEquals(ResultStatus.GENERATING, result.resultStatus());
-        assertEquals(ResultGenerationPhase.QUEUED, result.generationPhase());
-        assertEquals(null, result.quadrantImageUrls());
-    }
-
-    @Test
-    void getSurveyResultReturnsNarrativeGeneratingPhaseWhenStored() {
-        surveyRepository.save(survey(ResultStatus.GENERATING, ResultGenerationPhase.NARRATIVE_GENERATING));
-
-        SurveyResultResult result = service.getSurveyResult("b91k2p8xq4z2");
-
-        assertEquals(ResultStatus.GENERATING, result.resultStatus());
-        assertEquals(ResultGenerationPhase.NARRATIVE_GENERATING, result.generationPhase());
         assertEquals(null, result.quadrantImageUrls());
     }
 
@@ -224,10 +212,6 @@ class ResultQueryServiceTest {
     }
 
     private SurveyRecord survey(ResultStatus resultStatus) {
-        return survey(resultStatus, null);
-    }
-
-    private SurveyRecord survey(ResultStatus resultStatus, ResultGenerationPhase generationPhase) {
         return new SurveyRecord(
                 1L,
                 "만두",
@@ -238,7 +222,7 @@ class ResultQueryServiceTest {
                 3,
                 NOW.plusHours(24),
                 NOW,
-                generationPhase,
+                null,
                 "pomang",
                 "v1"
         );

@@ -1,5 +1,6 @@
 package com.looky.api.survey.dto;
 
+import com.looky.result.domain.ResultGenerationPhase;
 import com.looky.survey.application.dto.SurveyStatusResult;
 import com.looky.survey.domain.ResultStatus;
 import com.looky.survey.domain.SurveyStatus;
@@ -11,6 +12,7 @@ public record SurveyStatusResponse(
         String userNickname,
         SurveyStatus surveyStatus,
         ResultStatus resultStatus,
+        ResultGenerationPhase generationPhase,
         boolean selfSubmitted,
         long peerSubmissionCount,
         int requiredPeerSubmissionCount,
@@ -28,6 +30,7 @@ public record SurveyStatusResponse(
                 result.userNickname(),
                 result.surveyStatus(),
                 result.resultStatus(),
+                result.generationPhase(),
                 result.selfSubmitted(),
                 result.peerSubmissionCount(),
                 result.requiredPeerSubmissionCount(),
