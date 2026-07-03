@@ -135,15 +135,17 @@ public class ResultGenerationService {
                     List<ResultAnswerAdjectiveRecord> answers = sourceReader.readCompletedAnswers(survey.id());
                     String narrativePrompt = ResultNarrativePromptComposer.compose(answers);
                     log.info(
-                            "ai.narrative.request surveyId={} surveyCode={} source={} model={} reason=narrative_missing answerCount={} prompt=\n{}",
+                            "ai.narrative.request surveyId={} surveyCode={} source={} model={} reason=narrative_missing answerCount={} instructions=\n{}\ninput=\n{}",
                             survey.id(),
                             survey.surveyCode(),
                             narrativeClient.getClass().getSimpleName(),
                             narrativeClient.modelName(),
                             answers.size(),
+                            ResultPromptTemplates.NARRATIVE_INSTRUCTIONS,
                             narrativePrompt
                     );
-                    ResultNarrative narrative = narrativeClient.generate(answers);
+                    ResultNarrativeGeneration narrativeGeneration = narrativeClient.generate(answers);
+                    ResultNarrative narrative = narrativeGeneration.narrative();
                     log.info(
                             "ai.narrative.response surveyId={} surveyCode={} source={} model={} overallKeyword={} response={}",
                             survey.id(),
@@ -153,6 +155,7 @@ public class ResultGenerationService {
                             narrative.overview().keyword(),
                             narrative
                     );
+                    logNarrativeUsage(survey, narrativeGeneration);
                     resultRepository.saveNarrative(survey.id(), answers, narrative, now);
                     log.info(
                             "result.narrative.saved surveyId={} surveyCode={} answerCount={} overallKeyword={} quadrantCount={}",
@@ -274,7 +277,8 @@ public class ResultGenerationService {
                     request.referenceAssetKeys(),
                     request.imagePrompt()
             );
-            byte[] imageBytes = resultImageClient.generate(request);
+            ResultImageGeneration imageGeneration = resultImageClient.generate(request);
+            byte[] imageBytes = imageGeneration.imageBytes();
             log.info(
                     "ai.image.response surveyId={} surveyCode={} quadrant={} source={} model={} selectedVariantKey={} generatedBytes={}",
                     survey.id(),
@@ -285,6 +289,7 @@ public class ResultGenerationService {
                     variant.variantKey(),
                     imageBytes.length
             );
+            logImageUsage(survey, quadrant, variant, imageGeneration);
             String key = resultImageStorage.upload(
                     survey.surveyCode(),
                     quadrant.quadrantType(),
@@ -310,6 +315,77 @@ public class ResultGenerationService {
             );
             resultRepository.markQuadrantImageFailed(survey.id(), quadrant.quadrantType(), imageException.getMessage());
         }
+    }
+
+    private void logNarrativeUsage(SurveyRecord survey, ResultNarrativeGeneration generation) {
+        ResultAiUsage usage = generation.usage();
+        log.info(
+                "ai.narrative.usage surveyId={} surveyCode={} source={} model={} inputTokens={} outputTokens={} totalTokens={} cachedInputTokens={} reasoningOutputTokens={} textInputTokens={} imageInputTokens={}",
+                survey.id(),
+                survey.surveyCode(),
+                narrativeClient.getClass().getSimpleName(),
+                narrativeClient.modelName(),
+                inputTokens(usage),
+                outputTokens(usage),
+                totalTokens(usage),
+                cachedInputTokens(usage),
+                reasoningOutputTokens(usage),
+                textInputTokens(usage),
+                imageInputTokens(usage)
+        );
+    }
+
+    private void logImageUsage(
+            SurveyRecord survey,
+            ResultQuadrantRecord quadrant,
+            CharacterPackVariantRecord variant,
+            ResultImageGeneration generation
+    ) {
+        ResultAiUsage usage = generation.usage();
+        log.info(
+                "ai.image.usage surveyId={} surveyCode={} quadrant={} source={} model={} selectedVariantKey={} inputTokens={} outputTokens={} totalTokens={} cachedInputTokens={} reasoningOutputTokens={} textInputTokens={} imageInputTokens={}",
+                survey.id(),
+                survey.surveyCode(),
+                quadrant.quadrantType(),
+                resultImageClient.getClass().getSimpleName(),
+                resultImageClient.modelName(),
+                variant.variantKey(),
+                inputTokens(usage),
+                outputTokens(usage),
+                totalTokens(usage),
+                cachedInputTokens(usage),
+                reasoningOutputTokens(usage),
+                textInputTokens(usage),
+                imageInputTokens(usage)
+        );
+    }
+
+    private static Long inputTokens(ResultAiUsage usage) {
+        return usage == null ? null : usage.inputTokens();
+    }
+
+    private static Long outputTokens(ResultAiUsage usage) {
+        return usage == null ? null : usage.outputTokens();
+    }
+
+    private static Long totalTokens(ResultAiUsage usage) {
+        return usage == null ? null : usage.totalTokens();
+    }
+
+    private static Long cachedInputTokens(ResultAiUsage usage) {
+        return usage == null ? null : usage.cachedInputTokens();
+    }
+
+    private static Long reasoningOutputTokens(ResultAiUsage usage) {
+        return usage == null ? null : usage.reasoningOutputTokens();
+    }
+
+    private static Long textInputTokens(ResultAiUsage usage) {
+        return usage == null ? null : usage.textInputTokens();
+    }
+
+    private static Long imageInputTokens(ResultAiUsage usage) {
+        return usage == null ? null : usage.imageInputTokens();
     }
 
     private boolean isReadyToGenerate(SurveyRecord survey, OffsetDateTime now) {

@@ -4,6 +4,7 @@ import com.looky.result.domain.ResultQuadrantType;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -175,6 +176,23 @@ class OpenAiResultNarrativeClientTest {
         assertEquals("OpenAI narrative contains a non-English OPEN.imagePrompt", exception.getMessage());
     }
 
+    @Test
+    void mapsResponseUsageToCommonUsage() throws Exception {
+        Class<?> mapperClass = Class.forName("com.looky.result.client.OpenAiUsageMapper");
+        var method = mapperClass.getDeclaredMethod("fromResponse", Object.class);
+        method.setAccessible(true);
+
+        Object usage = method.invoke(null, new FakeOpenAiResponse(new FakeOpenAiUsage(
+                12L,
+                34L,
+                46L,
+                new FakeInputTokensDetails(5L),
+                new FakeOutputTokensDetails(7L)
+        )));
+
+        assertUsage(usage, 12L, 34L, 46L, 5L, 7L, null, null);
+    }
+
     private static OpenAiResultNarrativeClient.AnswerAdjectives answer(Long submissionAnswerId, List<String> adjectives) {
         var answer = new OpenAiResultNarrativeClient.AnswerAdjectives();
         answer.submissionAnswerId = submissionAnswerId;
@@ -210,5 +228,84 @@ class OpenAiResultNarrativeClientTest {
         quadrant.interpretation = interpretation;
         quadrant.imagePrompt = imagePrompt;
         return quadrant;
+    }
+
+    public static final class FakeOpenAiResponse {
+        private final FakeOpenAiUsage usage;
+
+        private FakeOpenAiResponse(FakeOpenAiUsage usage) {
+            this.usage = usage;
+        }
+
+        public Optional<FakeOpenAiUsage> usage() {
+            return Optional.ofNullable(usage);
+        }
+    }
+
+    public static final class FakeOpenAiUsage {
+        private final Long inputTokens;
+        private final Long outputTokens;
+        private final Long totalTokens;
+        private final FakeInputTokensDetails inputTokensDetails;
+        private final FakeOutputTokensDetails outputTokensDetails;
+
+        private FakeOpenAiUsage(
+                Long inputTokens,
+                Long outputTokens,
+                Long totalTokens,
+                FakeInputTokensDetails inputTokensDetails,
+                FakeOutputTokensDetails outputTokensDetails
+        ) {
+            this.inputTokens = inputTokens;
+            this.outputTokens = outputTokens;
+            this.totalTokens = totalTokens;
+            this.inputTokensDetails = inputTokensDetails;
+            this.outputTokensDetails = outputTokensDetails;
+        }
+
+        public Long inputTokens() {
+            return inputTokens;
+        }
+
+        public Long outputTokens() {
+            return outputTokens;
+        }
+
+        public Long totalTokens() {
+            return totalTokens;
+        }
+
+        public Optional<FakeInputTokensDetails> inputTokensDetails() {
+            return Optional.ofNullable(inputTokensDetails);
+        }
+
+        public Optional<FakeOutputTokensDetails> outputTokensDetails() {
+            return Optional.ofNullable(outputTokensDetails);
+        }
+    }
+
+    public record FakeInputTokensDetails(Long cachedTokens) {
+    }
+
+    public record FakeOutputTokensDetails(Long reasoningTokens) {
+    }
+
+    private static void assertUsage(
+            Object usage,
+            Long inputTokens,
+            Long outputTokens,
+            Long totalTokens,
+            Long cachedInputTokens,
+            Long reasoningOutputTokens,
+            Long textInputTokens,
+            Long imageInputTokens
+    ) throws Exception {
+        assertEquals(inputTokens, usage.getClass().getMethod("inputTokens").invoke(usage));
+        assertEquals(outputTokens, usage.getClass().getMethod("outputTokens").invoke(usage));
+        assertEquals(totalTokens, usage.getClass().getMethod("totalTokens").invoke(usage));
+        assertEquals(cachedInputTokens, usage.getClass().getMethod("cachedInputTokens").invoke(usage));
+        assertEquals(reasoningOutputTokens, usage.getClass().getMethod("reasoningOutputTokens").invoke(usage));
+        assertEquals(textInputTokens, usage.getClass().getMethod("textInputTokens").invoke(usage));
+        assertEquals(imageInputTokens, usage.getClass().getMethod("imageInputTokens").invoke(usage));
     }
 }

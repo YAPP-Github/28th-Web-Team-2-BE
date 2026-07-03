@@ -3,7 +3,9 @@ package com.looky.result.client;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.looky.result.application.ResultAiUsage;
 import com.looky.result.application.ResultImageClient;
+import com.looky.result.application.ResultImageGeneration;
 import com.looky.result.application.ResultImageRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -69,7 +71,7 @@ public class OpenAiResultImageClient implements ResultImageClient {
     }
 
     @Override
-    public byte[] generate(ResultImageRequest request) {
+    public ResultImageGeneration generate(ResultImageRequest request) {
         List<String> filenames = new ArrayList<>();
         List<byte[]> contents = new ArrayList<>();
         for (int index = 0; index < request.referenceAssetKeys().size(); index++) {
@@ -99,7 +101,7 @@ public class OpenAiResultImageClient implements ResultImageClient {
                             .formatted(response.statusCode(), truncate(response.body()))
             );
         }
-        return extractImageBytes(response.body());
+        return extractImageGeneration(response.body());
     }
 
     @Override
@@ -218,7 +220,7 @@ public class OpenAiResultImageClient implements ResultImageClient {
         return contentType;
     }
 
-    private static byte[] extractImageBytes(String responseBody) {
+    private static ResultImageGeneration extractImageGeneration(String responseBody) {
         try {
             OpenAiImageResponse response = OBJECT_MAPPER.readValue(responseBody, OpenAiImageResponse.class);
             String image = response.data == null ? null : response.data.stream()
@@ -229,12 +231,34 @@ public class OpenAiResultImageClient implements ResultImageClient {
             if (image == null) {
                 throw new IllegalArgumentException("OpenAI image response is missing PNG data");
             }
-            return Base64.getDecoder().decode(image);
+            return new ResultImageGeneration(
+                    Base64.getDecoder().decode(image),
+                    toResultAiUsage(response.usage)
+            );
         } catch (IllegalArgumentException exception) {
             throw exception;
         } catch (Exception exception) {
             throw new IllegalArgumentException("OpenAI image response is invalid JSON", exception);
         }
+    }
+
+    private static byte[] extractImageBytes(String responseBody) {
+        return extractImageGeneration(responseBody).imageBytes();
+    }
+
+    private static ResultAiUsage toResultAiUsage(OpenAiImageUsage usage) {
+        if (usage == null) {
+            return null;
+        }
+        return new ResultAiUsage(
+                usage.inputTokens,
+                usage.outputTokens,
+                usage.totalTokens,
+                null,
+                null,
+                usage.inputTokensDetails == null ? null : usage.inputTokensDetails.textTokens,
+                usage.inputTokensDetails == null ? null : usage.inputTokensDetails.imageTokens
+        );
     }
 
     private static String truncate(String value) {
@@ -250,11 +274,32 @@ public class OpenAiResultImageClient implements ResultImageClient {
     @JsonIgnoreProperties(ignoreUnknown = true)
     private static class OpenAiImageResponse {
         public List<OpenAiImageData> data;
+        public OpenAiImageUsage usage;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private static class OpenAiImageData {
         @JsonProperty("b64_json")
         public String b64Json;
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private static class OpenAiImageUsage {
+        @JsonProperty("input_tokens")
+        public Long inputTokens;
+        @JsonProperty("output_tokens")
+        public Long outputTokens;
+        @JsonProperty("total_tokens")
+        public Long totalTokens;
+        @JsonProperty("input_tokens_details")
+        public OpenAiImageInputTokensDetails inputTokensDetails;
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private static class OpenAiImageInputTokensDetails {
+        @JsonProperty("text_tokens")
+        public Long textTokens;
+        @JsonProperty("image_tokens")
+        public Long imageTokens;
     }
 }
