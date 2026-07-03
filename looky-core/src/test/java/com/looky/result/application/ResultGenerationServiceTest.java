@@ -120,13 +120,26 @@ class ResultGenerationServiceTest {
         assertEquals(1, generatedCount);
         assertEquals(
                 List.of(
-                        "character-packs/pomang/qa-20260625/base/base.png",
-                        "character-packs/pomang/qa-20260625/variants/blind-magnifier.png",
-                        "character-packs/pomang/qa-20260625/variants/hidden-letter.png",
-                        "character-packs/pomang/qa-20260625/variants/open-stars.png",
-                        "character-packs/pomang/qa-20260625/variants/unknown-clock.png"
+                        List.of(
+                                "character-packs/pomang/qa-20260625/base/base.png",
+                                "character-packs/pomang/qa-20260625/variants/open-stars.png"
+                        ),
+                        List.of(
+                                "character-packs/pomang/qa-20260625/base/base.png",
+                                "character-packs/pomang/qa-20260625/variants/blind-magnifier.png"
+                        ),
+                        List.of(
+                                "character-packs/pomang/qa-20260625/base/base.png",
+                                "character-packs/pomang/qa-20260625/variants/hidden-letter.png"
+                        ),
+                        List.of(
+                                "character-packs/pomang/qa-20260625/base/base.png",
+                                "character-packs/pomang/qa-20260625/variants/unknown-clock.png"
+                        )
                 ),
-                resultImageClient.generatedRequests.getFirst().referenceAssetKeys()
+                resultImageClient.generatedRequests.stream()
+                        .map(ResultImageRequest::referenceAssetKeys)
+                        .toList()
         );
         assertEquals(
                 "open-stars",
