@@ -91,13 +91,12 @@ class ResultGenerationServiceTest {
         submissionRepository.completedPeerCounts.put(survey.id(), 3L);
         sourceReader.answers = List.of(new ResultAnswerAdjectiveRecord(101L, 11L, SubmitterType.SELF, "SELF", com.looky.question.domain.TraitCode.OPENNESS, "질문", "답변", List.of()));
         narrativeClient.narrative = new ResultNarrative(
-                new ResultNarrative.Overview("마음을 잘 여는 사람", "대화를 여는 다정한 기운", "종합 분석 본문", "새로운 대화를 시작해보세요."),
                 Map.of(101L, List.of("호기심 많은")),
                 Map.of(
-                        ResultQuadrantType.OPEN, new ResultNarrative.QuadrantNarrative("탐험가", List.of("호기심 많은", "새로운 거 좋아"), "공유 강점", "open"),
-                        ResultQuadrantType.BLIND, new ResultNarrative.QuadrantNarrative("관찰자", List.of("따뜻한", "다정한"), "타인이 보는 강점", "blind"),
-                        ResultQuadrantType.HIDDEN, new ResultNarrative.QuadrantNarrative("사색가", List.of("차분한", "깊은"), "내면", "hidden"),
-                        ResultQuadrantType.UNKNOWN, new ResultNarrative.QuadrantNarrative("가능성", List.of("새로운", "미지의"), "가능성", "unknown")
+                        ResultQuadrantType.OPEN, new ResultNarrative.QuadrantNarrative("탐험가", "세상을 여는", List.of("호기심 많은", "새로운 거 좋아"), "공유 강점", imageOf(ResultQuadrantType.OPEN)),
+                        ResultQuadrantType.BLIND, new ResultNarrative.QuadrantNarrative("관찰자", "가만히 살피는", List.of("따뜻한", "다정한"), "타인이 보는 강점", imageOf(ResultQuadrantType.BLIND)),
+                        ResultQuadrantType.HIDDEN, new ResultNarrative.QuadrantNarrative("사색가", "혼자 깊어지는", List.of("차분한", "깊은"), "내면", imageOf(ResultQuadrantType.HIDDEN)),
+                        ResultQuadrantType.UNKNOWN, new ResultNarrative.QuadrantNarrative("가능성", "새 판을 여는", List.of("새로운", "미지의"), "가능성", imageOf(ResultQuadrantType.UNKNOWN))
                 )
         );
 
@@ -108,7 +107,7 @@ class ResultGenerationServiceTest {
     }
 
     @Test
-    void generateReadyResultsUsesSnapshotVariantAndStoresSelectedVariantKey() {
+    void generateReadyResultsUsesBaseAssetAsSingleReference() {
         SurveyRecord survey = survey(ResultStatus.WAITING_RESULT_OPEN_TIME, OffsetDateTime.now(clock).minusMinutes(1), "pomang", "v1");
         surveyRepository.save(survey);
         submissionRepository.completedSelfSurveyIds.add(survey.id());
@@ -120,29 +119,17 @@ class ResultGenerationServiceTest {
         assertEquals(1, generatedCount);
         assertEquals(
                 List.of(
-                        List.of(
-                                "character-packs/pomang/qa-20260625/base/base.png",
-                                "character-packs/pomang/qa-20260625/variants/open-stars.png"
-                        ),
-                        List.of(
-                                "character-packs/pomang/qa-20260625/base/base.png",
-                                "character-packs/pomang/qa-20260625/variants/blind-magnifier.png"
-                        ),
-                        List.of(
-                                "character-packs/pomang/qa-20260625/base/base.png",
-                                "character-packs/pomang/qa-20260625/variants/hidden-letter.png"
-                        ),
-                        List.of(
-                                "character-packs/pomang/qa-20260625/base/base.png",
-                                "character-packs/pomang/qa-20260625/variants/unknown-clock.png"
-                        )
+                        List.of("character-packs/pomang/qa-20260625/base/base.png"),
+                        List.of("character-packs/pomang/qa-20260625/base/base.png"),
+                        List.of("character-packs/pomang/qa-20260625/base/base.png"),
+                        List.of("character-packs/pomang/qa-20260625/base/base.png")
                 ),
                 resultImageClient.generatedRequests.stream()
                         .map(ResultImageRequest::referenceAssetKeys)
                         .toList()
         );
         assertEquals(
-                "open-stars",
+                null,
                 selectedVariantKey(resultRepository.resultsBySurveyId.get(survey.id()), ResultQuadrantType.OPEN)
         );
     }
@@ -159,16 +146,31 @@ class ResultGenerationServiceTest {
 
         assertEquals(
                 """
-                        The hamster character in the attached reference images is our product character.
-                        Use the references only to preserve the hamster's core identity, proportions, color palette, and illustration style.
-                        Do not copy the exact pose, scene, composition, background, props, or facial expression from any reference image.
-                        Create a fresh illustration with a distinct scene, camera angle, pose, expression, and mood for this Johari Window quadrant.
-                        얼굴 이목구비 눈코입, 체형, 색상, 스타일은 모두 유지해줘.
-                        하얀색 무광의 귀여운 햄스터 3D 랜더링 이미지, 검정색 눈과 입만 살짝 유광, 얼굴의 이목구비 눈코입, 체형, 색상, 스타일 모두 유지.
-                        이번 이미지는 OPEN image prompt을 표현해줘.
-                        캐릭터의 표정, 포즈, 소품은 해당 상황이 한눈에 드러나게 바꾸되, 배경은 캐릭터를 돋보이게 하는 저밀도 배경으로 구성해줘.
-                        복잡한 오브젝트는 최소화하고, 큰 면 위주의 단순한 배경, 약간의 부드러운 파스텔 컬러, 여백이 많은 구성을 사용해줘.
-                        캐릭터는 화면 중앙에 크게 배치하고, 배경 요소는 보조적으로만 넣어줘.
+                        [캐릭터 — 절대 동결 / DO NOT ALTER]
+                        Reference 이미지 = 이 햄스터의 디자인 기준(character sheet). 이목구비·비율·색·재질을 재해석하지 말고 100% 동일하게 재현.
+                        눈: 레퍼의 크기·형태·간격·위치 그대로. 유광 블랙. (크게/반짝/변형 금지)
+                        코: 작은 분홍. 귀: 위치·크기·안쪽 핑크 유지.
+                        두상/얼굴 비율, 뺨 둥근 정도 유지. 체형: 둥근 몸, 손가락 없는 짧은 팔, 짧은 다리. 흰색 무광.
+                        입: 검정 윤곽선 없이 안쪽이 분홍인 벌린 입 (항상 이 형태, 검정 라인 두르지 말 것).
+                        바꾸는 건 오직 포즈·시선·소품·배경뿐. 얼굴 구조는 레퍼 그대로.
+
+                        [프레이밍 — 고정]
+                        세로 포트레이트. 캐릭터 중앙에 크게, 약간 여백(하단 라벨 자리). 이목구비 중심 세로 ~50%.
+
+                        [색/스타일 — 고정]
+                        중채도 발랄+차분 톤, 무드에 맞춰 팔레트 통일. 부드러운 3D 렌더. 귀엽지만 담백.
+
+                        [제약 — 고정]
+                        과한 파스텔 도배 금지. 하트·별·반짝이·낙서 금지. 눈·입 형태 변경 금지. 벌린 입에 검정 라인 금지.
+                        다른 인물·캐릭터 그리지 말 것. 배경 복잡·디테일 과다 금지(군중·잡동사니 없음). 명시 안 된 소품 금지. 텍스트·워터마크·테두리 금지.
+
+                        [이번 카드 — 변수]
+                        상황/감정: OPEN 무드의 순간
+                        시선: 정면을 바라봄
+                        포즈: 가만히 앉은 자세
+                        소품: 작은 소품 1
+                        배경: 단순한 배경
+                        조명·톤: 따뜻한 조명
                         """,
                 resultImageClient.generatedRequests.getFirst().imagePrompt()
         );
@@ -205,15 +207,13 @@ class ResultGenerationServiceTest {
     }
 
     @Test
-    void generateReadyResultsFailsWhenReferenceVariantsDoNotCoverEveryQuadrant() {
+    void generateReadyResultsFailsWhenBaseAssetIsMissing() {
         SurveyRecord survey = survey(ResultStatus.WAITING_RESULT_OPEN_TIME, OffsetDateTime.now(clock).minusMinutes(1), "pomang", "v1");
         surveyRepository.save(survey);
         submissionRepository.completedSelfSurveyIds.add(survey.id());
         submissionRepository.completedPeerCounts.put(survey.id(), 3L);
         resultRepository.resultsBySurveyId.put(survey.id(), narrativeReadyResult(survey.id()));
-        characterPackRepository.referenceVariants = characterPackRepository.referenceVariants.stream()
-                .filter(variant -> variant.quadrantType() != ResultQuadrantType.UNKNOWN)
-                .toList();
+        characterPackRepository.baseAssetKey = null;
 
         int generatedCount = imageService.generateReadyResults();
 
@@ -498,13 +498,23 @@ class ResultGenerationServiceTest {
         return new ResultRecord(
                 10L + surveyId,
                 surveyId,
-                new ResultOverviewRecord("마음을 잘 여는 사람", "대화를 여는 다정한 기운", "종합 분석 본문", "새로운 대화를 시작해보세요."),
                 ResultQuadrantType.values().length == 0 ? List.of() : List.of(
-                        new ResultQuadrantRecord(ResultQuadrantType.OPEN, null, "OPEN 해석", "OPEN image prompt", null, null, QuadrantWorkStatus.NARRATIVE_READY, 0, "OPEN 탐험가", List.of("호기심 많은", "새로운 거 좋아")),
-                        new ResultQuadrantRecord(ResultQuadrantType.BLIND, null, "BLIND 해석", "BLIND image prompt", null, null, QuadrantWorkStatus.NARRATIVE_READY, 0, "BLIND 관찰자", List.of("다정한", "세심한")),
-                        new ResultQuadrantRecord(ResultQuadrantType.HIDDEN, null, "HIDDEN 해석", "HIDDEN image prompt", null, null, QuadrantWorkStatus.NARRATIVE_READY, 0, "HIDDEN 사색가", List.of("차분한", "깊이 있는")),
-                        new ResultQuadrantRecord(ResultQuadrantType.UNKNOWN, null, "UNKNOWN 해석", "UNKNOWN image prompt", null, null, QuadrantWorkStatus.NARRATIVE_READY, 0, "UNKNOWN 개척자", List.of("가능성 큰", "새 판 짜봐"))
+                        new ResultQuadrantRecord(ResultQuadrantType.OPEN, null, "OPEN 해석", imageOf(ResultQuadrantType.OPEN), null, null, QuadrantWorkStatus.NARRATIVE_READY, 0, "OPEN 탐험가", "세상을 여는", List.of("호기심 많은", "새로운 거 좋아")),
+                        new ResultQuadrantRecord(ResultQuadrantType.BLIND, null, "BLIND 해석", imageOf(ResultQuadrantType.BLIND), null, null, QuadrantWorkStatus.NARRATIVE_READY, 0, "BLIND 관찰자", "가만히 살피는", List.of("다정한", "세심한")),
+                        new ResultQuadrantRecord(ResultQuadrantType.HIDDEN, null, "HIDDEN 해석", imageOf(ResultQuadrantType.HIDDEN), null, null, QuadrantWorkStatus.NARRATIVE_READY, 0, "HIDDEN 사색가", "혼자 깊어지는", List.of("차분한", "깊이 있는")),
+                        new ResultQuadrantRecord(ResultQuadrantType.UNKNOWN, null, "UNKNOWN 해석", imageOf(ResultQuadrantType.UNKNOWN), null, null, QuadrantWorkStatus.NARRATIVE_READY, 0, "UNKNOWN 개척자", "새 판을 여는", List.of("가능성 큰", "새 판 짜봐"))
                 )
+        );
+    }
+
+    private static ResultQuadrantImage imageOf(ResultQuadrantType type) {
+        return new ResultQuadrantImage(
+                type.name() + " 무드의 순간",
+                "정면을 바라봄",
+                "가만히 앉은 자세",
+                "작은 소품 1",
+                "단순한 배경",
+                "따뜻한 조명"
         );
     }
 
@@ -737,12 +747,13 @@ class ResultGenerationServiceTest {
                                             quadrant.quadrantType(),
                                             null,
                                             quadrant.interpretation(),
-                                            quadrant.imagePrompt(),
+                                            quadrant.image(),
                                             s3ObjectKey,
                                             selectedVariantKey,
                                             QuadrantWorkStatus.IMAGE_READY,
                                             quadrant.attemptCount(),
                                             quadrant.definitionKeyword(),
+                                            quadrant.oneLineDefinition(),
                                             quadrant.adjectiveKeywords()
                                     )
                                             : quadrant)
@@ -800,10 +811,16 @@ class ResultGenerationServiceTest {
                         "character-packs/pomang/qa-20260625/variants/unknown-clock.png"
                 )
         );
+        private String baseAssetKey = "character-packs/pomang/qa-20260625/base/base.png";
 
         @Override
         public Optional<com.looky.characterpack.application.CharacterPackSnapshot> findActiveSnapshot() {
             throw new UnsupportedOperationException("not used in result generation tests");
+        }
+
+        @Override
+        public Optional<String> findBaseAssetKey(String packKey, String packVersion) {
+            return Optional.ofNullable(baseAssetKey);
         }
 
         @Override
@@ -851,7 +868,7 @@ class ResultGenerationServiceTest {
     }
 
     private static final class FakeResultNarrativeClient implements ResultNarrativeClient {
-        private ResultNarrative narrative = new ResultNarrative(new ResultNarrative.Overview("", "", "", ""), Map.of(), Map.of());
+        private ResultNarrative narrative = new ResultNarrative(Map.of(), Map.of());
         private int calls;
 
         @Override

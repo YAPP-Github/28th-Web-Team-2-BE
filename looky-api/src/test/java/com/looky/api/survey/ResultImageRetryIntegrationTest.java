@@ -3,6 +3,7 @@ package com.looky.api.survey;
 import com.looky.api.LookyApiApplication;
 import com.looky.result.application.ResultGenerationService;
 import com.looky.result.application.ResultRepository;
+import com.looky.result.domain.QuadrantWorkStatus;
 import com.looky.result.domain.ResultQuadrantType;
 import com.looky.result.client.TestResultImageClient;
 import com.looky.survey.application.SurveyService;
@@ -47,14 +48,14 @@ class ResultImageRetryIntegrationTest {
         assertEquals(4, imageClient.generatedPrompts().size());
         assertEquals(1, resultGenerationService.generateReadyResults());
         assertEquals(5, imageClient.generatedPrompts().size());
-        assertTrue(imageClient.generatedPrompts().getLast().contains("BLIND image prompt"));
+        assertTrue(imageClient.generatedPrompts().getLast().contains("BLIND"));
         assertEquals(
-                "blind-magnifier",
+                QuadrantWorkStatus.IMAGE_READY,
                 resultRepository.findBySurveyId(survey.surveyId()).orElseThrow().quadrants().stream()
                         .filter(quadrant -> quadrant.quadrantType() == ResultQuadrantType.BLIND)
                         .findFirst()
                         .orElseThrow()
-                        .selectedVariantKey()
+                        .workStatus()
         );
     }
 

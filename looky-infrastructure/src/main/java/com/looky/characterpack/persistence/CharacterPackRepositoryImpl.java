@@ -47,6 +47,12 @@ public class CharacterPackRepositoryImpl implements CharacterPackRepository {
     }
 
     @Override
+    public Optional<String> findBaseAssetKey(String packKey, String packVersion) {
+        return characterPackVersionJpaRepository.findFirstByPack_PackKeyAndVersion(packKey, packVersion)
+                .map(CharacterPackVersionJpaEntity::getBaseAssetKey);
+    }
+
+    @Override
     public List<CharacterPackVariantRecord> findReferenceVariants(String packKey, String packVersion) {
         return characterPackVariantJpaRepository.findByVersion_Pack_PackKeyAndVersion_VersionOrderBySortOrderAsc(packKey, packVersion)
                 .stream()

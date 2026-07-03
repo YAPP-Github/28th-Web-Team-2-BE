@@ -1,14 +1,12 @@
 package com.looky.result.application;
 
 import com.looky.characterpack.application.CharacterPackRepository;
-import com.looky.characterpack.application.CharacterPackVariantRecord;
 import com.looky.submission.application.SubmissionRepository;
 import com.looky.survey.application.SurveyRecord;
 import com.looky.survey.application.SurveyRepository;
 import com.looky.survey.domain.ResultStatus;
 import com.looky.result.domain.ResultGenerationPhase;
 import com.looky.result.domain.QuadrantWorkStatus;
-import com.looky.result.domain.ResultQuadrantType;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -18,10 +16,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 
 @Service
 @Slf4j
@@ -147,22 +142,20 @@ public class ResultGenerationService {
                     ResultNarrativeGeneration narrativeGeneration = narrativeClient.generate(answers);
                     ResultNarrative narrative = narrativeGeneration.narrative();
                     log.info(
-                            "ai.narrative.response surveyId={} surveyCode={} source={} model={} overallKeyword={} response={}",
+                            "ai.narrative.response surveyId={} surveyCode={} source={} model={} response={}",
                             survey.id(),
                             survey.surveyCode(),
                             narrativeClient.getClass().getSimpleName(),
                             narrativeClient.modelName(),
-                            narrative.overview().keyword(),
                             narrative
                     );
                     logNarrativeUsage(survey, narrativeGeneration);
                     resultRepository.saveNarrative(survey.id(), answers, narrative, now);
                     log.info(
-                            "result.narrative.saved surveyId={} surveyCode={} answerCount={} overallKeyword={} quadrantCount={}",
+                            "result.narrative.saved surveyId={} surveyCode={} answerCount={} quadrantCount={}",
                             survey.id(),
                             survey.surveyCode(),
                             answers.size(),
-                            narrative.overview().keyword(),
                             narrative.quadrants().size()
                     );
                 }
@@ -189,21 +182,16 @@ public class ResultGenerationService {
                                         : ResultGenerationPhase.IMAGE_GENERATING
                         );
                     }
-                    List<CharacterPackVariantRecord> referenceVariants = characterPackRepository.findReferenceVariants(
-                            survey.characterPackKey(),
-                            survey.characterPackVersion()
-                    );
-                    Map<ResultQuadrantType, CharacterPackVariantRecord> variantsByQuadrant = indexVariantsByQuadrant(
-                            survey,
-                            referenceVariants
-                    );
-                    String baseAssetKey = resolveBaseAssetKey(
-                            survey,
-                            referenceVariants
-                    );
+                    String baseAssetKey = characterPackRepository.findBaseAssetKey(
+                                    survey.characterPackKey(),
+                                    survey.characterPackVersion()
+                            )
+                            .orElseThrow(() -> new IllegalStateException(
+                                    "Character pack base asset not found. packKey=%s packVersion=%s"
+                                            .formatted(survey.characterPackKey(), survey.characterPackVersion())));
                     List<CompletableFuture<Void>> imageFutures = imageWorkCandidates.stream()
                             .map(quadrant -> CompletableFuture.runAsync(
-                                    () -> generateQuadrantImage(survey, quadrant, variantsByQuadrant, baseAssetKey),
+                                    () -> generateQuadrantImage(survey, quadrant, baseAssetKey),
                                     resultImageGenerationExecutor
                             ))
                             .toList();
@@ -254,54 +242,46 @@ public class ResultGenerationService {
     private void generateQuadrantImage(
             SurveyRecord survey,
             ResultQuadrantRecord quadrant,
-            Map<ResultQuadrantType, CharacterPackVariantRecord> variantsByQuadrant,
             String baseAssetKey
     ) {
         try {
-            CharacterPackVariantRecord variant = variantsByQuadrant.get(quadrant.quadrantType());
-            if (variant == null) {
-                throw new IllegalStateException("Character pack variant not found for quadrant=" + quadrant.quadrantType());
-            }
             ResultImageRequest request = new ResultImageRequest(
                     buildReferenceAwareImagePrompt(quadrant),
-                    List.of(baseAssetKey, variant.assetKey())
+                    List.of(baseAssetKey)
             );
             log.info(
-                    "ai.image.request surveyId={} surveyCode={} quadrant={} source={} model={} reason=quadrant_image_generation selectedVariantKey={} referenceAssetKeys={} prompt=\n{}",
+                    "ai.image.request surveyId={} surveyCode={} quadrant={} source={} model={} reason=quadrant_image_generation referenceAssetKeys={} prompt=\n{}",
                     survey.id(),
                     survey.surveyCode(),
                     quadrant.quadrantType(),
                     resultImageClient.getClass().getSimpleName(),
                     resultImageClient.modelName(),
-                    variant.variantKey(),
                     request.referenceAssetKeys(),
                     request.imagePrompt()
             );
             ResultImageGeneration imageGeneration = resultImageClient.generate(request);
             byte[] imageBytes = imageGeneration.imageBytes();
             log.info(
-                    "ai.image.response surveyId={} surveyCode={} quadrant={} source={} model={} selectedVariantKey={} generatedBytes={}",
+                    "ai.image.response surveyId={} surveyCode={} quadrant={} source={} model={} generatedBytes={}",
                     survey.id(),
                     survey.surveyCode(),
                     quadrant.quadrantType(),
                     resultImageClient.getClass().getSimpleName(),
                     resultImageClient.modelName(),
-                    variant.variantKey(),
                     imageBytes.length
             );
-            logImageUsage(survey, quadrant, variant, imageGeneration);
+            logImageUsage(survey, quadrant, imageGeneration);
             String key = resultImageStorage.upload(
                     survey.surveyCode(),
                     quadrant.quadrantType(),
                     imageBytes
             );
-            resultRepository.markQuadrantImageReady(survey.id(), quadrant.quadrantType(), key, variant.variantKey());
+            resultRepository.markQuadrantImageReady(survey.id(), quadrant.quadrantType(), key, null);
             log.info(
-                    "result.image.ready surveyId={} surveyCode={} quadrant={} selectedVariantKey={} s3ObjectKey={}",
+                    "result.image.ready surveyId={} surveyCode={} quadrant={} s3ObjectKey={}",
                     survey.id(),
                     survey.surveyCode(),
                     quadrant.quadrantType(),
-                    variant.variantKey(),
                     key
             );
         } catch (RuntimeException imageException) {
@@ -338,18 +318,16 @@ public class ResultGenerationService {
     private void logImageUsage(
             SurveyRecord survey,
             ResultQuadrantRecord quadrant,
-            CharacterPackVariantRecord variant,
             ResultImageGeneration generation
     ) {
         ResultAiUsage usage = generation.usage();
         log.info(
-                "ai.image.usage surveyId={} surveyCode={} quadrant={} source={} model={} selectedVariantKey={} inputTokens={} outputTokens={} totalTokens={} cachedInputTokens={} reasoningOutputTokens={} textInputTokens={} imageInputTokens={}",
+                "ai.image.usage surveyId={} surveyCode={} quadrant={} source={} model={} inputTokens={} outputTokens={} totalTokens={} cachedInputTokens={} reasoningOutputTokens={} textInputTokens={} imageInputTokens={}",
                 survey.id(),
                 survey.surveyCode(),
                 quadrant.quadrantType(),
                 resultImageClient.getClass().getSimpleName(),
                 resultImageClient.modelName(),
-                variant.variantKey(),
                 inputTokens(usage),
                 outputTokens(usage),
                 totalTokens(usage),
@@ -411,56 +389,40 @@ public class ResultGenerationService {
     }
 
     private String buildReferenceAwareImagePrompt(ResultQuadrantRecord quadrant) {
+        ResultQuadrantImage image = quadrant.image();
         return """
-                The hamster character in the attached reference images is our product character.
-                Use the references only to preserve the hamster's core identity, proportions, color palette, and illustration style.
-                Do not copy the exact pose, scene, composition, background, props, or facial expression from any reference image.
-                Create a fresh illustration with a distinct scene, camera angle, pose, expression, and mood for this Johari Window quadrant.
-                얼굴 이목구비 눈코입, 체형, 색상, 스타일은 모두 유지해줘.
-                하얀색 무광의 귀여운 햄스터 3D 랜더링 이미지, 검정색 눈과 입만 살짝 유광, 얼굴의 이목구비 눈코입, 체형, 색상, 스타일 모두 유지.
-                이번 이미지는 %s을 표현해줘.
-                캐릭터의 표정, 포즈, 소품은 해당 상황이 한눈에 드러나게 바꾸되, 배경은 캐릭터를 돋보이게 하는 저밀도 배경으로 구성해줘.
-                복잡한 오브젝트는 최소화하고, 큰 면 위주의 단순한 배경, 약간의 부드러운 파스텔 컬러, 여백이 많은 구성을 사용해줘.
-                캐릭터는 화면 중앙에 크게 배치하고, 배경 요소는 보조적으로만 넣어줘.
-                """.formatted(quadrant.imagePrompt());
-    }
+                [캐릭터 — 절대 동결 / DO NOT ALTER]
+                Reference 이미지 = 이 햄스터의 디자인 기준(character sheet). 이목구비·비율·색·재질을 재해석하지 말고 100%% 동일하게 재현.
+                눈: 레퍼의 크기·형태·간격·위치 그대로. 유광 블랙. (크게/반짝/변형 금지)
+                코: 작은 분홍. 귀: 위치·크기·안쪽 핑크 유지.
+                두상/얼굴 비율, 뺨 둥근 정도 유지. 체형: 둥근 몸, 손가락 없는 짧은 팔, 짧은 다리. 흰색 무광.
+                입: 검정 윤곽선 없이 안쪽이 분홍인 벌린 입 (항상 이 형태, 검정 라인 두르지 말 것).
+                바꾸는 건 오직 포즈·시선·소품·배경뿐. 얼굴 구조는 레퍼 그대로.
 
-    private Map<ResultQuadrantType, CharacterPackVariantRecord> indexVariantsByQuadrant(
-            SurveyRecord survey,
-            List<CharacterPackVariantRecord> referenceVariants
-    ) {
-        if (referenceVariants.isEmpty()) {
-            throw new IllegalStateException("Character pack reference variants not found. packKey=%s packVersion=%s"
-                    .formatted(survey.characterPackKey(), survey.characterPackVersion()));
-        }
-        EnumMap<ResultQuadrantType, CharacterPackVariantRecord> variantsByQuadrant = new EnumMap<>(ResultQuadrantType.class);
-        for (CharacterPackVariantRecord referenceVariant : referenceVariants) {
-            CharacterPackVariantRecord duplicate = variantsByQuadrant.putIfAbsent(referenceVariant.quadrantType(), referenceVariant);
-            if (duplicate != null) {
-                throw new IllegalStateException("Duplicate character pack reference variant. packKey=%s packVersion=%s quadrant=%s"
-                        .formatted(survey.characterPackKey(), survey.characterPackVersion(), referenceVariant.quadrantType()));
-            }
-        }
-        EnumSet<ResultQuadrantType> missingQuadrants = EnumSet.allOf(ResultQuadrantType.class);
-        missingQuadrants.removeAll(variantsByQuadrant.keySet());
-        if (!missingQuadrants.isEmpty()) {
-            throw new IllegalStateException("Character pack reference variants are incomplete. packKey=%s packVersion=%s missingQuadrants=%s"
-                    .formatted(survey.characterPackKey(), survey.characterPackVersion(), missingQuadrants));
-        }
-        return variantsByQuadrant;
-    }
+                [프레이밍 — 고정]
+                세로 포트레이트. 캐릭터 중앙에 크게, 약간 여백(하단 라벨 자리). 이목구비 중심 세로 ~50%%.
 
-    private String resolveBaseAssetKey(
-            SurveyRecord survey,
-            List<CharacterPackVariantRecord> referenceVariants
-    ) {
-        String baseAssetKey = referenceVariants.getFirst().baseAssetKey();
-        for (CharacterPackVariantRecord referenceVariant : referenceVariants) {
-            if (!baseAssetKey.equals(referenceVariant.baseAssetKey())) {
-                throw new IllegalStateException("Character pack reference variants disagree on base asset. packKey=%s packVersion=%s"
-                        .formatted(survey.characterPackKey(), survey.characterPackVersion()));
-            }
-        }
-        return baseAssetKey;
+                [색/스타일 — 고정]
+                중채도 발랄+차분 톤, 무드에 맞춰 팔레트 통일. 부드러운 3D 렌더. 귀엽지만 담백.
+
+                [제약 — 고정]
+                과한 파스텔 도배 금지. 하트·별·반짝이·낙서 금지. 눈·입 형태 변경 금지. 벌린 입에 검정 라인 금지.
+                다른 인물·캐릭터 그리지 말 것. 배경 복잡·디테일 과다 금지(군중·잡동사니 없음). 명시 안 된 소품 금지. 텍스트·워터마크·테두리 금지.
+
+                [이번 카드 — 변수]
+                상황/감정: %s
+                시선: %s
+                포즈: %s
+                소품: %s
+                배경: %s
+                조명·톤: %s
+                """.formatted(
+                image.situationEmotion(),
+                image.gaze(),
+                image.pose(),
+                image.props(),
+                image.background(),
+                image.lightingTone()
+        );
     }
 }

@@ -26,7 +26,7 @@ public class TestResultImageClient implements ResultImageClient {
     @Override
     public ResultImageGeneration generate(ResultImageRequest request) {
         generatedPrompts.add(request.imagePrompt());
-        if (failBlindOnce && !blindFailed && request.imagePrompt().contains("BLIND image prompt")) {
+        if (failBlindOnce && !blindFailed && request.imagePrompt().contains("BLIND")) {
             blindFailed = true;
             throw new IllegalStateException("blind image failed once");
         }
