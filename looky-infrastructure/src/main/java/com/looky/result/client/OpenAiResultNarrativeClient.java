@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.looky.result.application.ResultAnswerAdjectiveRecord;
 import com.looky.result.application.ResultNarrative;
 import com.looky.result.application.ResultNarrativeClient;
+import com.looky.result.application.ResultNarrativeGeneration;
 import com.looky.result.application.ResultPromptTemplates;
 import com.looky.result.domain.ResultQuadrantType;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
@@ -33,21 +34,23 @@ public class OpenAiResultNarrativeClient implements ResultNarrativeClient {
     }
 
     @Override
-    public ResultNarrative generate(List<ResultAnswerAdjectiveRecord> answers) {
-        OpenAiNarrativeOutput output = OpenAIOkHttpClient.fromEnv().responses().create(
-                        StructuredResponseCreateParams.<OpenAiNarrativeOutput>builder()
+    public ResultNarrativeGeneration generate(List<ResultAnswerAdjectiveRecord> answers) {
+        var response = OpenAIOkHttpClient.fromEnv().responses().create(
+                StructuredResponseCreateParams.<OpenAiNarrativeOutput>builder()
                 .model(narrativeModel)
                 .instructions(ResultPromptTemplates.NARRATIVE_INSTRUCTIONS)
                 .input(ResultPromptTemplates.composeNarrativeInput(answers))
                 .text(OpenAiNarrativeOutput.class)
                 .build()
-                ).output().stream()
+        );
+        OpenAiNarrativeOutput output = response.output().stream()
                 .flatMap(item -> item.message().stream())
                 .flatMap(message -> message.content().stream())
                 .flatMap(content -> content.outputText().stream())
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("OpenAI narrative response is missing structured output"));
-        return toResultNarrative(output, answers.stream().map(ResultAnswerAdjectiveRecord::submissionAnswerId).toList());
+        ResultNarrative narrative = toResultNarrative(output, answers.stream().map(ResultAnswerAdjectiveRecord::submissionAnswerId).toList());
+        return new ResultNarrativeGeneration(narrative, OpenAiUsageMapper.fromResponse(response));
     }
 
     @Override

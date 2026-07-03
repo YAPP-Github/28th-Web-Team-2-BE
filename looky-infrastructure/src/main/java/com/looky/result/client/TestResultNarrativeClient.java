@@ -3,6 +3,7 @@ package com.looky.result.client;
 import com.looky.result.application.ResultAnswerAdjectiveRecord;
 import com.looky.result.application.ResultNarrative;
 import com.looky.result.application.ResultNarrativeClient;
+import com.looky.result.application.ResultNarrativeGeneration;
 import com.looky.result.domain.ResultQuadrantType;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -16,7 +17,7 @@ import java.util.Map;
 public class TestResultNarrativeClient implements ResultNarrativeClient {
 
     @Override
-    public ResultNarrative generate(List<ResultAnswerAdjectiveRecord> answers) {
+    public ResultNarrativeGeneration generate(List<ResultAnswerAdjectiveRecord> answers) {
         Map<Long, List<String>> adjectives = answers.stream()
                 .collect(java.util.stream.Collectors.toMap(ResultAnswerAdjectiveRecord::submissionAnswerId, answer -> List.of("성찰적인")));
         Map<ResultQuadrantType, ResultNarrative.QuadrantNarrative> quadrants = new EnumMap<>(ResultQuadrantType.class);
@@ -28,7 +29,7 @@ public class TestResultNarrativeClient implements ResultNarrativeClient {
                     quadrant.name() + " image prompt"
             ));
         }
-        return new ResultNarrative(
+        ResultNarrative narrative = new ResultNarrative(
                 new ResultNarrative.Overview(
                         "마음을 잘 여는 사람",
                         "대화를 여는 다정한 기운",
@@ -38,6 +39,7 @@ public class TestResultNarrativeClient implements ResultNarrativeClient {
                 adjectives,
                 quadrants
         );
+        return new ResultNarrativeGeneration(narrative, null);
     }
 
     @Override

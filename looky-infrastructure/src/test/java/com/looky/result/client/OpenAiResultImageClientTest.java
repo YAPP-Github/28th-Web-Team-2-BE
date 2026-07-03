@@ -53,6 +53,31 @@ class OpenAiResultImageClientTest {
     }
 
     @Test
+    void extractsUsageFromOpenAiImageResponse() throws Exception {
+        String expected = "png-bytes";
+        Object generation = invokeExtractImageGeneration("""
+                {
+                  "data": [
+                    { "b64_json": "%s" }
+                  ],
+                  "usage": {
+                    "input_tokens": 50,
+                    "output_tokens": 100,
+                    "total_tokens": 150,
+                    "input_tokens_details": {
+                      "text_tokens": 10,
+                      "image_tokens": 40
+                    }
+                  }
+                }
+                """.formatted(Base64.getEncoder().encodeToString(expected.getBytes(StandardCharsets.UTF_8))));
+
+        assertArrayEquals(expected.getBytes(StandardCharsets.UTF_8), (byte[]) generation.getClass().getMethod("imageBytes").invoke(generation));
+        Object usage = generation.getClass().getMethod("usage").invoke(generation);
+        assertUsage(usage, 50L, 100L, 150L, null, null, 10L, 40L);
+    }
+
+    @Test
     void throwsWhenOpenAiResponseHasNoImageData() {
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
@@ -64,6 +89,19 @@ class OpenAiResultImageClientTest {
         );
 
         assertEquals("OpenAI image response is missing PNG data", exception.getMessage());
+    }
+
+    private static Object invokeExtractImageGeneration(String responseBody) throws Exception {
+        Method method = OpenAiResultImageClient.class.getDeclaredMethod("extractImageGeneration", String.class);
+        method.setAccessible(true);
+        try {
+            return method.invoke(null, responseBody);
+        } catch (InvocationTargetException exception) {
+            if (exception.getTargetException() instanceof Exception targetException) {
+                throw targetException;
+            }
+            throw exception;
+        }
     }
 
     private static byte[] invokeBuildMultipartBody(
@@ -108,5 +146,24 @@ class OpenAiResultImageClientTest {
             index += token.length();
         }
         return count;
+    }
+
+    private static void assertUsage(
+            Object usage,
+            Long inputTokens,
+            Long outputTokens,
+            Long totalTokens,
+            Long cachedInputTokens,
+            Long reasoningOutputTokens,
+            Long textInputTokens,
+            Long imageInputTokens
+    ) throws Exception {
+        assertEquals(inputTokens, usage.getClass().getMethod("inputTokens").invoke(usage));
+        assertEquals(outputTokens, usage.getClass().getMethod("outputTokens").invoke(usage));
+        assertEquals(totalTokens, usage.getClass().getMethod("totalTokens").invoke(usage));
+        assertEquals(cachedInputTokens, usage.getClass().getMethod("cachedInputTokens").invoke(usage));
+        assertEquals(reasoningOutputTokens, usage.getClass().getMethod("reasoningOutputTokens").invoke(usage));
+        assertEquals(textInputTokens, usage.getClass().getMethod("textInputTokens").invoke(usage));
+        assertEquals(imageInputTokens, usage.getClass().getMethod("imageInputTokens").invoke(usage));
     }
 }

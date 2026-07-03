@@ -855,9 +855,9 @@ class ResultGenerationServiceTest {
         private int calls;
 
         @Override
-        public ResultNarrative generate(List<ResultAnswerAdjectiveRecord> answers) {
+        public ResultNarrativeGeneration generate(List<ResultAnswerAdjectiveRecord> answers) {
             calls++;
-            return narrative;
+            return new ResultNarrativeGeneration(narrative, null);
         }
     }
 
@@ -865,9 +865,12 @@ class ResultGenerationServiceTest {
         private final List<ResultImageRequest> generatedRequests = new ArrayList<>();
 
         @Override
-        public byte[] generate(ResultImageRequest request) {
+        public ResultImageGeneration generate(ResultImageRequest request) {
             generatedRequests.add(request);
-            return request.imagePrompt().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            return new ResultImageGeneration(
+                    request.imagePrompt().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    null
+            );
         }
     }
 
