@@ -16,12 +16,10 @@ import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.EnumMap;
 import java.util.EnumSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -196,14 +194,13 @@ public class ResultGenerationService {
                             survey,
                             referenceVariants
                     );
-                    List<String> referenceAssetKeys = buildReferenceAssetKeys(
+                    String baseAssetKey = resolveBaseAssetKey(
                             survey,
-                            referenceVariants,
-                            variantsByQuadrant
+                            referenceVariants
                     );
                     List<CompletableFuture<Void>> imageFutures = imageWorkCandidates.stream()
                             .map(quadrant -> CompletableFuture.runAsync(
-                                    () -> generateQuadrantImage(survey, quadrant, variantsByQuadrant, referenceAssetKeys),
+                                    () -> generateQuadrantImage(survey, quadrant, variantsByQuadrant, baseAssetKey),
                                     resultImageGenerationExecutor
                             ))
                             .toList();
@@ -255,7 +252,7 @@ public class ResultGenerationService {
             SurveyRecord survey,
             ResultQuadrantRecord quadrant,
             Map<ResultQuadrantType, CharacterPackVariantRecord> variantsByQuadrant,
-            List<String> referenceAssetKeys
+            String baseAssetKey
     ) {
         try {
             CharacterPackVariantRecord variant = variantsByQuadrant.get(quadrant.quadrantType());
@@ -264,7 +261,7 @@ public class ResultGenerationService {
             }
             ResultImageRequest request = new ResultImageRequest(
                     buildReferenceAwareImagePrompt(quadrant),
-                    referenceAssetKeys
+                    List.of(baseAssetKey, variant.assetKey())
             );
             log.info(
                     "ai.image.request surveyId={} surveyCode={} quadrant={} source={} model={} reason=quadrant_image_generation selectedVariantKey={} referenceAssetKeys={} prompt=\n{}",
@@ -377,10 +374,9 @@ public class ResultGenerationService {
         return variantsByQuadrant;
     }
 
-    private List<String> buildReferenceAssetKeys(
+    private String resolveBaseAssetKey(
             SurveyRecord survey,
-            List<CharacterPackVariantRecord> referenceVariants,
-            Map<ResultQuadrantType, CharacterPackVariantRecord> variantsByQuadrant
+            List<CharacterPackVariantRecord> referenceVariants
     ) {
         String baseAssetKey = referenceVariants.getFirst().baseAssetKey();
         for (CharacterPackVariantRecord referenceVariant : referenceVariants) {
@@ -389,21 +385,6 @@ public class ResultGenerationService {
                         .formatted(survey.characterPackKey(), survey.characterPackVersion()));
             }
         }
-        ArrayList<String> orderedVariantAssetKeys = new ArrayList<>();
-        orderedVariantAssetKeys.add(variantsByQuadrant.get(ResultQuadrantType.BLIND).assetKey());
-        orderedVariantAssetKeys.add(variantsByQuadrant.get(ResultQuadrantType.HIDDEN).assetKey());
-        orderedVariantAssetKeys.add(variantsByQuadrant.get(ResultQuadrantType.OPEN).assetKey());
-        orderedVariantAssetKeys.add(variantsByQuadrant.get(ResultQuadrantType.UNKNOWN).assetKey());
-
-        LinkedHashSet<String> referenceAssetKeys = new LinkedHashSet<>();
-        referenceAssetKeys.add(baseAssetKey);
-        referenceAssetKeys.addAll(orderedVariantAssetKeys);
-
-        int expectedReferenceAssetCount = ResultQuadrantType.values().length + 1;
-        if (referenceAssetKeys.size() != expectedReferenceAssetCount) {
-            throw new IllegalStateException("Expected exactly %s reference assets. packKey=%s packVersion=%s actualKeys=%s"
-                    .formatted(expectedReferenceAssetCount, survey.characterPackKey(), survey.characterPackVersion(), referenceAssetKeys));
-        }
-        return List.copyOf(referenceAssetKeys);
+        return baseAssetKey;
     }
 }
