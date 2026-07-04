@@ -91,6 +91,7 @@ class ResultGenerationServiceTest {
         submissionRepository.completedPeerCounts.put(survey.id(), 3L);
         sourceReader.answers = List.of(new ResultAnswerAdjectiveRecord(101L, 11L, SubmitterType.SELF, "SELF", com.looky.question.domain.TraitCode.OPENNESS, "질문", "답변", List.of()));
         narrativeClient.narrative = new ResultNarrative(
+                new ResultNarrative.Overview("마음을 잘 여는 사람", "대화를 여는 다정한 기운", "종합 분석 본문", "새로운 대화를 시작해보세요."),
                 Map.of(101L, List.of("호기심 많은")),
                 Map.of(
                         ResultQuadrantType.OPEN, new ResultNarrative.QuadrantNarrative("탐험가", "세상을 여는", List.of("호기심 많은", "새로운 거 좋아"), "공유 강점", imageOf(ResultQuadrantType.OPEN)),
@@ -498,6 +499,7 @@ class ResultGenerationServiceTest {
         return new ResultRecord(
                 10L + surveyId,
                 surveyId,
+                new ResultOverviewRecord("마음을 잘 여는 사람", "대화를 여는 다정한 기운", "종합 분석 본문", "새로운 대화를 시작해보세요."),
                 ResultQuadrantType.values().length == 0 ? List.of() : List.of(
                         new ResultQuadrantRecord(ResultQuadrantType.OPEN, null, "OPEN 해석", imageOf(ResultQuadrantType.OPEN), null, null, QuadrantWorkStatus.NARRATIVE_READY, 0, "OPEN 탐험가", "세상을 여는", List.of("호기심 많은", "새로운 거 좋아")),
                         new ResultQuadrantRecord(ResultQuadrantType.BLIND, null, "BLIND 해석", imageOf(ResultQuadrantType.BLIND), null, null, QuadrantWorkStatus.NARRATIVE_READY, 0, "BLIND 관찰자", "가만히 살피는", List.of("다정한", "세심한")),
@@ -868,7 +870,7 @@ class ResultGenerationServiceTest {
     }
 
     private static final class FakeResultNarrativeClient implements ResultNarrativeClient {
-        private ResultNarrative narrative = new ResultNarrative(Map.of(), Map.of());
+        private ResultNarrative narrative = new ResultNarrative(new ResultNarrative.Overview("", "", "", ""), Map.of(), Map.of());
         private int calls;
 
         @Override

@@ -26,6 +26,8 @@ import java.util.Set;
 @Profile("!test & !local")
 public class OpenAiResultNarrativeClient implements ResultNarrativeClient {
 
+    private static final int TIP_LINE_COUNT = 3;
+
     private final String narrativeModel;
 
     public OpenAiResultNarrativeClient(@Value("${looky.result-generation.narrative-model}") String narrativeModel) {
@@ -58,9 +60,10 @@ public class OpenAiResultNarrativeClient implements ResultNarrativeClient {
     }
 
     static ResultNarrative toResultNarrative(OpenAiNarrativeOutput output, List<Long> expectedAnswerIds) {
-        if (output == null || output.answerAdjectives == null || output.quadrants == null) {
+        if (output == null || output.overall == null || output.answerAdjectives == null || output.quadrants == null) {
             throw new IllegalArgumentException("OpenAI narrative response is incomplete");
         }
+        validateOverview(output.overall);
 
         Map<Long, List<String>> adjectivesByAnswerId = new LinkedHashMap<>();
         for (int index = 0; index < output.answerAdjectives.size(); index++) {
@@ -92,9 +95,40 @@ public class OpenAiResultNarrativeClient implements ResultNarrativeClient {
         putQuadrant(quadrants, ResultQuadrantType.HIDDEN, output.quadrants.hidden);
         putQuadrant(quadrants, ResultQuadrantType.UNKNOWN, output.quadrants.unknown);
         return new ResultNarrative(
+                new ResultNarrative.Overview(
+                        output.overall.keyword,
+                        output.overall.analysisTitle,
+                        output.overall.analysisBody,
+                        output.overall.tip
+                ),
                 Map.copyOf(adjectivesByAnswerId),
                 Map.copyOf(quadrants)
         );
+    }
+
+    private static void validateOverview(OverallNarrative overall) {
+        if (isBlank(overall.keyword)) {
+            throw new IllegalArgumentException("OpenAI narrative contains an invalid overall.keyword");
+        }
+        if (isBlank(overall.analysisTitle)) {
+            throw new IllegalArgumentException("OpenAI narrative contains an invalid overall.analysisTitle");
+        }
+        if (isBlank(overall.analysisBody)) {
+            throw new IllegalArgumentException("OpenAI narrative contains an invalid overall.analysisBody");
+        }
+        if (isBlank(overall.tip)) {
+            throw new IllegalArgumentException("OpenAI narrative contains an invalid overall.tip");
+        }
+        if (overall.tip.contains("\r")) {
+            throw new IllegalArgumentException("OpenAI narrative contains an invalid overall.tip line separator");
+        }
+        String[] tipLines = overall.tip.split("\n", -1);
+        if (tipLines.length != TIP_LINE_COUNT || java.util.Arrays.stream(tipLines).anyMatch(OpenAiResultNarrativeClient::isBlank)) {
+            throw new IllegalArgumentException(
+                    "OpenAI narrative contains an invalid overall.tip lineCount: actualLineCount=%s, expectedLineCount=%s"
+                            .formatted(tipLines.length, TIP_LINE_COUNT)
+            );
+        }
     }
 
     private static void putQuadrant(Map<ResultQuadrantType, ResultNarrative.QuadrantNarrative> quadrants, ResultQuadrantType type, QuadrantNarrative quadrant) {
@@ -173,8 +207,16 @@ public class OpenAiResultNarrativeClient implements ResultNarrativeClient {
     }
 
     public static class OpenAiNarrativeOutput {
+        public OverallNarrative overall;
         public List<AnswerAdjectives> answerAdjectives;
         public Quadrants quadrants;
+    }
+
+    public static class OverallNarrative {
+        public String keyword;
+        public String analysisTitle;
+        public String analysisBody;
+        public String tip;
     }
 
     @JsonPropertyOrder({"OPEN", "BLIND", "HIDDEN", "UNKNOWN"})

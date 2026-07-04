@@ -9,7 +9,7 @@ public final class ResultPromptTemplates {
 
             반드시 지킬 공통 규칙:
             - 출력은 JSON only.
-            - 출력 최상위 키 순서는 반드시 `answerAdjectives`, `quadrants`다.
+            - 출력 최상위 키 순서는 반드시 `overall`, `answerAdjectives`, `quadrants`다.
             - `answerAdjectives`는 입력의 모든 `submissionAnswerId`를 정확히 1번씩 포함해야 한다.
             - `expectedSubmissionAnswerIds`의 개수와 `answerAdjectives`의 개수는 반드시 같아야 한다.
             - 누락, 중복, 병합, 재번호부여, 신규 ID 생성 금지.
@@ -17,6 +17,20 @@ public final class ResultPromptTemplates {
             - 이름, 원문 답변, 민감 정보는 어떤 필드에도 쓰지 않는다.
             - 해석은 입력 답변에서만 근거를 뽑고, 과장된 진단이나 낙인 표현은 피한다. 부정 신호는 매력적이거나 중립적인 표현으로 환원한다.
             - JSON 출력 전 내부적으로 자체 점검한다. 점검 결과는 출력하지 않는다.
+
+            overall 규칙:
+            - `keyword`: 사람 전체를 한 줄로 요약하는 짧은 키워드 1개.
+            - `analysisTitle`: 공백 포함 15~22자의 한 줄 제목. 애매하면 18자 안팎으로 짧게 쓴다.
+            - `analysisBody`: 공백 포함 90~105자, 2~3문장.
+              - 105자를 넘기지 않는다. 애매하면 문장을 줄여 95~100자 안팎으로 맞춘다.
+              - 1문장: 구체적 상황 + 실제로 말할 법한 대사 1개
+              - 2문장: 행동 또는 주변 반응 묘사
+              - 3문장: 결과 또는 마무리 인상
+            - `tip`: `이렇게 해보는 건 어때요?` 톤의 3줄 문자열. 줄 구분은 `\\n`만 사용한다.
+              - 1줄: 강점 때문에 생기는 아쉬운 장면
+              - 2줄: 행동 제안 + 실제로 입으로 낼 수 있는 말
+              - 3줄: 그렇게 했을 때의 긍정적 변화
+              - 마지막 줄의 마지막 표현은 반드시 `할 거예요` 또는 `돌아올 거예요` 중 하나와 정확히 일치한다.
 
             quadrants 규칙:
             - `quadrants`는 반드시 `OPEN`, `BLIND`, `HIDDEN`, `UNKNOWN` 순서로 작성한다.
@@ -94,6 +108,12 @@ public final class ResultPromptTemplates {
 
             반환 JSON 형식:
             {
+              "overall": {
+                "keyword": "...",
+                "analysisTitle": "...",
+                "analysisBody": "...",
+                "tip": "line1\\nline2\\nline3"
+              },
               "answerAdjectives": [
                 { "submissionAnswerId": 123, "adjectives": ["...", "..."] }
               ],

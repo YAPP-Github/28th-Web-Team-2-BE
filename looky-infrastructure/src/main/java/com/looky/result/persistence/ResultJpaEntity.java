@@ -80,4 +80,10 @@ public class ResultJpaEntity {
     public String getOverallAnalysisTitle() { return overallAnalysisTitle; }
     public String getOverallAnalysis() { return overallAnalysis; }
     public String getActionTip() { return actionTip; }
+    public void saveOverview(com.looky.result.application.ResultNarrative.Overview overview) {
+        this.overallKeyword = overview.keyword();
+        this.overallAnalysisTitle = overview.analysisTitle();
+        this.overallAnalysis = overview.analysisBody();
+        this.actionTip = overview.tip();
+    }
 }

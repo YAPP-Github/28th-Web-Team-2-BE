@@ -44,6 +44,7 @@ public class ResultQueryService {
 
         ResultRecord result = resultRepository.findBySurveyId(survey.id())
                 .orElseThrow(() -> new LookyException(ErrorCode.INTERNAL_SERVER_ERROR));
+        ResultOverviewRecord overview = requireOverview(result);
         Map<ResultQuadrantType, String> imageUrls = toQuadrantImageUrls(result);
         Map<ResultQuadrantType, String> interpretations = toQuadrantInterpretations(result);
 
@@ -52,6 +53,7 @@ public class ResultQueryService {
                 resultStatus,
                 orderedQuadrantMap(imageUrls),
                 orderedQuadrantMap(interpretations),
+                overview,
                 toQuadrants(result, imageUrls)
         );
     }
@@ -96,6 +98,18 @@ public class ResultQueryService {
             interpretations.put(type, quadrant.interpretation());
         }
         return interpretations;
+    }
+
+    private ResultOverviewRecord requireOverview(ResultRecord result) {
+        ResultOverviewRecord overview = result.overview();
+        if (overview == null
+                || isBlank(overview.keyword())
+                || isBlank(overview.analysisTitle())
+                || isBlank(overview.analysisBody())
+                || isBlank(overview.tip())) {
+            throw new LookyException(ErrorCode.INTERNAL_SERVER_ERROR);
+        }
+        return overview;
     }
 
     private ResultQuadrantRecord requireQuadrant(ResultRecord result, ResultQuadrantType type) {
