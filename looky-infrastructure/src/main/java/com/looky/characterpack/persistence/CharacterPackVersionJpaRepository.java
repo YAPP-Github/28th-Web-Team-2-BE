@@ -6,4 +6,6 @@ import java.util.Optional;
 
 public interface CharacterPackVersionJpaRepository extends JpaRepository<CharacterPackVersionJpaEntity, Long> {
     Optional<CharacterPackVersionJpaEntity> findFirstByActiveTrue();
+
+    Optional<CharacterPackVersionJpaEntity> findFirstByPack_PackKeyAndVersion(String packKey, String version);
 }

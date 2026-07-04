@@ -77,7 +77,6 @@ public class ResultRepositoryImpl implements ResultRepository {
         SurveyJpaEntity survey = surveyJpaRepository.findById(surveyId).orElseThrow();
         ResultJpaEntity result = resultJpaRepository.findBySurvey_Id(surveyId)
                 .orElseGet(() -> resultJpaRepository.save(new ResultJpaEntity(survey, now)));
-        result.saveOverview(narrative.overview());
         resultAnswerAdjectiveJpaRepository.saveAll(answers.stream()
                 .map(answer -> new ResultAnswerAdjectiveJpaEntity(result, answer, narrative.adjectivesBySubmissionAnswerId().get(answer.submissionAnswerId())))
                 .toList());
@@ -121,12 +120,13 @@ public class ResultRepositoryImpl implements ResultRepository {
                                 quadrant.getQuadrantType(),
                                 quadrant.getImageUrl(),
                                 quadrant.getInterpretation(),
-                                quadrant.getImagePrompt(),
+                                quadrant.getImage(),
                                 quadrant.getS3ObjectKey(),
                                 quadrant.getSelectedVariantKey(),
                                 quadrant.getWorkStatus(),
                                 quadrant.getAttemptCount(),
                                 quadrant.getDefinitionKeyword(),
+                                quadrant.getOneLineDefinition(),
                                 quadrant.getAdjectiveKeywords()
                         ))
                         .toList()

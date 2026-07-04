@@ -7,6 +7,7 @@ import com.looky.result.application.ResultNarrative;
 import com.looky.result.application.ResultNarrativeClient;
 import com.looky.result.application.ResultNarrativeGeneration;
 import com.looky.result.application.ResultPromptTemplates;
+import com.looky.result.application.ResultQuadrantImage;
 import com.looky.result.domain.ResultQuadrantType;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import com.openai.models.responses.StructuredResponseCreateParams;
@@ -24,8 +25,6 @@ import java.util.Set;
 @Component
 @Profile("!test & !local")
 public class OpenAiResultNarrativeClient implements ResultNarrativeClient {
-
-    private static final int TIP_LINE_COUNT = 3;
 
     private final String narrativeModel;
 
@@ -59,10 +58,9 @@ public class OpenAiResultNarrativeClient implements ResultNarrativeClient {
     }
 
     static ResultNarrative toResultNarrative(OpenAiNarrativeOutput output, List<Long> expectedAnswerIds) {
-        if (output == null || output.overall == null || output.answerAdjectives == null || output.quadrants == null) {
+        if (output == null || output.answerAdjectives == null || output.quadrants == null) {
             throw new IllegalArgumentException("OpenAI narrative response is incomplete");
         }
-        validateOverview(output.overall);
 
         Map<Long, List<String>> adjectivesByAnswerId = new LinkedHashMap<>();
         for (int index = 0; index < output.answerAdjectives.size(); index++) {
@@ -94,12 +92,6 @@ public class OpenAiResultNarrativeClient implements ResultNarrativeClient {
         putQuadrant(quadrants, ResultQuadrantType.HIDDEN, output.quadrants.hidden);
         putQuadrant(quadrants, ResultQuadrantType.UNKNOWN, output.quadrants.unknown);
         return new ResultNarrative(
-                new ResultNarrative.Overview(
-                        output.overall.keyword,
-                        output.overall.analysisTitle,
-                        output.overall.analysisBody,
-                        output.overall.tip
-                ),
                 Map.copyOf(adjectivesByAnswerId),
                 Map.copyOf(quadrants)
         );
@@ -108,32 +100,19 @@ public class OpenAiResultNarrativeClient implements ResultNarrativeClient {
     private static void putQuadrant(Map<ResultQuadrantType, ResultNarrative.QuadrantNarrative> quadrants, ResultQuadrantType type, QuadrantNarrative quadrant) {
         validateQuadrant(type, quadrant);
         quadrants.put(type, new ResultNarrative.QuadrantNarrative(
-                quadrant.definitionKeyword, List.copyOf(quadrant.adjectiveKeywords), quadrant.interpretation, quadrant.imagePrompt));
-    }
-
-    private static void validateOverview(OverallNarrative overall) {
-        if (isBlank(overall.keyword)) {
-            throw new IllegalArgumentException("OpenAI narrative contains an invalid overall.keyword");
-        }
-        if (isBlank(overall.analysisTitle)) {
-            throw new IllegalArgumentException("OpenAI narrative contains an invalid overall.analysisTitle");
-        }
-        if (isBlank(overall.analysisBody)) {
-            throw new IllegalArgumentException("OpenAI narrative contains an invalid overall.analysisBody");
-        }
-        if (isBlank(overall.tip)) {
-            throw new IllegalArgumentException("OpenAI narrative contains an invalid overall.tip");
-        }
-        if (overall.tip.contains("\r")) {
-            throw new IllegalArgumentException("OpenAI narrative contains an invalid overall.tip line separator");
-        }
-        String[] tipLines = overall.tip.split("\n", -1);
-        if (tipLines.length != TIP_LINE_COUNT || java.util.Arrays.stream(tipLines).anyMatch(OpenAiResultNarrativeClient::isBlank)) {
-            throw new IllegalArgumentException(
-                    "OpenAI narrative contains an invalid overall.tip lineCount: actualLineCount=%s, expectedLineCount=%s"
-                            .formatted(tipLines.length, TIP_LINE_COUNT)
-            );
-        }
+                quadrant.definitionKeyword,
+                quadrant.oneLineDefinition,
+                List.copyOf(quadrant.adjectiveKeywords),
+                quadrant.interpretation,
+                new ResultQuadrantImage(
+                        quadrant.image.situationEmotion,
+                        quadrant.image.gaze,
+                        quadrant.image.pose,
+                        quadrant.image.props,
+                        quadrant.image.background,
+                        quadrant.image.lightingTone
+                )
+        ));
     }
 
     private static void validateQuadrant(ResultQuadrantType type, QuadrantNarrative quadrant) {
@@ -143,6 +122,9 @@ public class OpenAiResultNarrativeClient implements ResultNarrativeClient {
         if (isBlank(quadrant.definitionKeyword)) {
             throw new IllegalArgumentException("OpenAI narrative contains an invalid %s.definitionKeyword".formatted(type));
         }
+        if (isBlank(quadrant.oneLineDefinition)) {
+            throw new IllegalArgumentException("OpenAI narrative contains an invalid %s.oneLineDefinition".formatted(type));
+        }
         if (quadrant.adjectiveKeywords == null || quadrant.adjectiveKeywords.size() != 2
                 || quadrant.adjectiveKeywords.stream().anyMatch(OpenAiResultNarrativeClient::isBlank)) {
             throw new IllegalArgumentException("OpenAI narrative contains an invalid %s.adjectiveKeywords".formatted(type));
@@ -150,11 +132,20 @@ public class OpenAiResultNarrativeClient implements ResultNarrativeClient {
         if (isBlank(quadrant.interpretation)) {
             throw new IllegalArgumentException("OpenAI narrative contains an invalid %s.interpretation".formatted(type));
         }
-        if (isBlank(quadrant.imagePrompt)) {
-            throw new IllegalArgumentException("OpenAI narrative contains an invalid %s.imagePrompt".formatted(type));
+        validateImage(type, quadrant.image);
+    }
+
+    private static void validateImage(ResultQuadrantType type, ImagePrompt image) {
+        if (image == null) {
+            throw new IllegalArgumentException("OpenAI narrative contains a missing %s.image".formatted(type));
         }
-        if (containsHangul(quadrant.imagePrompt)) {
-            throw new IllegalArgumentException("OpenAI narrative contains a non-English %s.imagePrompt".formatted(type));
+        if (isBlank(image.situationEmotion)
+                || isBlank(image.gaze)
+                || isBlank(image.pose)
+                || isBlank(image.props)
+                || isBlank(image.background)
+                || isBlank(image.lightingTone)) {
+            throw new IllegalArgumentException("OpenAI narrative contains an incomplete %s.image".formatted(type));
         }
     }
 
@@ -181,23 +172,9 @@ public class OpenAiResultNarrativeClient implements ResultNarrativeClient {
         return value == null || value.isBlank();
     }
 
-    private static boolean containsHangul(String value) {
-        return value.codePoints().anyMatch(character ->
-                Character.UnicodeScript.of(character) == Character.UnicodeScript.HANGUL
-        );
-    }
-
     public static class OpenAiNarrativeOutput {
-        public OverallNarrative overall;
         public List<AnswerAdjectives> answerAdjectives;
         public Quadrants quadrants;
-    }
-
-    public static class OverallNarrative {
-        public String keyword;
-        public String analysisTitle;
-        public String analysisBody;
-        public String tip;
     }
 
     @JsonPropertyOrder({"OPEN", "BLIND", "HIDDEN", "UNKNOWN"})
@@ -219,8 +196,18 @@ public class OpenAiResultNarrativeClient implements ResultNarrativeClient {
 
     public static class QuadrantNarrative {
         public String definitionKeyword;
+        public String oneLineDefinition;
         public List<String> adjectiveKeywords;
         public String interpretation;
-        public String imagePrompt;
+        public ImagePrompt image;
+    }
+
+    public static class ImagePrompt {
+        public String situationEmotion;
+        public String gaze;
+        public String pose;
+        public String props;
+        public String background;
+        public String lightingTone;
     }
 }

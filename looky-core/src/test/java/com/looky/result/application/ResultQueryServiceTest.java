@@ -63,9 +63,6 @@ class ResultQueryServiceTest {
         assertEquals("https://cdn.looky.my/results/b91/hidden.png", result.quadrantImageUrls().get("HIDDEN"));
         assertEquals("https://cdn.looky.my/results/b91/unknown.png", result.quadrantImageUrls().get("UNKNOWN"));
         assertEquals(4, result.quadrantImageUrls().size());
-        assertEquals("마음을 잘 여는 사람", result.overall().keyword());
-        assertEquals("대화를 여는 다정한 기운", result.overall().analysisTitle());
-        assertEquals("앞장서다 혼자 짐을 다 안을 때가 있어요.\n한 번만 속도 맞춰볼까요? 하고 먼저 물어보세요.\n주변도 더 편하게 움직이고 관계가 오래 따뜻하게 돌아올 거예요.", result.overall().tip());
         assertEquals("탐험가", result.quadrants().get("OPEN").definitionKeyword());
         assertEquals(List.of("탐험 실험 다 좋아 인간", "새로운 거? 무조건 해봐야지"), result.quadrants().get("OPEN").adjectiveKeywords());
     }

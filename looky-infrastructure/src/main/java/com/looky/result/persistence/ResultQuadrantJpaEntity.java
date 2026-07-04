@@ -2,6 +2,7 @@ package com.looky.result.persistence;
 
 import com.looky.result.domain.ResultQuadrantType;
 import com.looky.result.domain.QuadrantWorkStatus;
+import com.looky.result.application.ResultQuadrantImage;
 import com.looky.result.application.ResultQuadrantRecord;
 import com.looky.result.application.ResultNarrative;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -44,12 +45,18 @@ public class ResultQuadrantJpaEntity {
     @Column(name = "interpretation", columnDefinition = "text")
     private String interpretation;
 
-    @Column(name = "image_prompt", columnDefinition = "text")
-    private String imagePrompt;
     @Column(name = "definition_keyword", length = 120)
     private String definitionKeyword;
+    @Column(name = "one_line_definition", length = 255)
+    private String oneLineDefinition;
     @Column(name = "adjective_keywords_json", columnDefinition = "text")
     private String adjectiveKeywordsJson;
+    /**
+     * 2단계 이미지 생성 프롬프트 변수(ResultQuadrantImage) 6개를 JSON으로 직렬화해 보관한다.
+     * (구 image_prompt 영어 단문 컬럼을 대체)
+     */
+    @Column(name = "image_json", columnDefinition = "text")
+    private String imageJson;
 
     @Column(name = "s3_object_key", length = 1024)
     private String s3ObjectKey;
@@ -77,23 +84,15 @@ public class ResultQuadrantJpaEntity {
         this.workStatus = QuadrantWorkStatus.IMAGE_READY;
     }
 
-    public ResultQuadrantJpaEntity(
-            ResultJpaEntity result,
-            ResultQuadrantType quadrantType,
-            String interpretation,
-            String imagePrompt
-    ) {
-        this.result = result;
-        this.quadrantType = quadrantType;
-        this.interpretation = interpretation;
-        this.imagePrompt = imagePrompt;
-        this.workStatus = QuadrantWorkStatus.NARRATIVE_READY;
-    }
     public ResultQuadrantJpaEntity(ResultJpaEntity result, ResultQuadrantType type, ResultNarrative.QuadrantNarrative narrative) {
-        this(result, type, narrative.interpretation(), narrative.imagePrompt());
+        this.result = result;
+        this.quadrantType = type;
+        this.interpretation = narrative.interpretation();
         this.definitionKeyword = narrative.definitionKeyword();
-        try { this.adjectiveKeywordsJson = OBJECT_MAPPER.writeValueAsString(narrative.adjectiveKeywords()); }
-        catch (Exception exception) { throw new IllegalArgumentException("Unable to serialize adjective keywords", exception); }
+        this.oneLineDefinition = narrative.oneLineDefinition();
+        this.adjectiveKeywordsJson = writeJson(narrative.adjectiveKeywords(), "adjective keywords");
+        this.imageJson = writeJson(narrative.image(), "image prompt");
+        this.workStatus = QuadrantWorkStatus.NARRATIVE_READY;
     }
 
     public ResultQuadrantJpaEntity(ResultJpaEntity result, ResultQuadrantRecord quadrant) {
@@ -112,12 +111,17 @@ public class ResultQuadrantJpaEntity {
     }
 
     public String getInterpretation() { return interpretation; }
-    public String getImagePrompt() { return imagePrompt; }
     public String getDefinitionKeyword() { return definitionKeyword; }
+    public String getOneLineDefinition() { return oneLineDefinition; }
     public List<String> getAdjectiveKeywords() {
         if (adjectiveKeywordsJson == null) return List.of();
         try { return List.of(OBJECT_MAPPER.readValue(adjectiveKeywordsJson, String[].class)); }
         catch (Exception exception) { throw new IllegalStateException("Unable to read adjective keywords", exception); }
+    }
+    public ResultQuadrantImage getImage() {
+        if (imageJson == null) return null;
+        try { return OBJECT_MAPPER.readValue(imageJson, ResultQuadrantImage.class); }
+        catch (Exception exception) { throw new IllegalStateException("Unable to read image prompt", exception); }
     }
     public String getS3ObjectKey() { return s3ObjectKey; }
     public String getSelectedVariantKey() { return selectedVariantKey; }
@@ -137,5 +141,10 @@ public class ResultQuadrantJpaEntity {
         this.workStatus = QuadrantWorkStatus.FAILED;
         this.attemptCount++;
         this.failureReason = failureReason;
+    }
+
+    private static String writeJson(Object value, String label) {
+        try { return OBJECT_MAPPER.writeValueAsString(value); }
+        catch (Exception exception) { throw new IllegalArgumentException("Unable to serialize " + label, exception); }
     }
 }
