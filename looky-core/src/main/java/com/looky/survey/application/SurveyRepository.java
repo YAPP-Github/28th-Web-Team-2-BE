@@ -24,7 +24,7 @@ public interface SurveyRepository {
 
     Optional<SurveyRecord> findBySurveyCode(String surveyCode);
 
-    List<SurveyRecord> findResultGenerationCandidates(OffsetDateTime now);
+    List<SurveyRecord> findResultGenerationCandidates();
 
     void markCollecting(Long surveyId);
 

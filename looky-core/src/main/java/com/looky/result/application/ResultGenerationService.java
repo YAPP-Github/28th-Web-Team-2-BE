@@ -95,14 +95,14 @@ public class ResultGenerationService {
 
     public int generateReadyResults() {
         OffsetDateTime now = OffsetDateTime.now(clock);
-        List<SurveyRecord> candidates = surveyRepository.findResultGenerationCandidates(now);
+        List<SurveyRecord> candidates = surveyRepository.findResultGenerationCandidates();
         int generatedCount = 0;
 
         if (!candidates.isEmpty()) {
             log.info("result.generation.batch.started candidateCount={}", candidates.size());
         }
         for (SurveyRecord survey : candidates) {
-            if (!isReadyToGenerate(survey, now)) {
+            if (!isReadyToGenerate(survey)) {
                 continue;
             }
             if (!surveyRepository.markGenerating(survey.id(), resultGenerationPolicy.maxAttempts())) {
@@ -368,10 +368,9 @@ public class ResultGenerationService {
         return usage == null ? null : usage.imageInputTokens();
     }
 
-    private boolean isReadyToGenerate(SurveyRecord survey, OffsetDateTime now) {
+    private boolean isReadyToGenerate(SurveyRecord survey) {
         return submissionRepository.existsCompletedSelfSubmission(survey.id())
-                && (submissionRepository.countCompletedPeerSubmissions(survey.id()) >= survey.requiredPeerSubmissionCount()
-                        || !survey.resultAvailableAt().isAfter(now));
+                && submissionRepository.countCompletedPeerSubmissions(survey.id()) >= survey.requiredPeerSubmissionCount();
     }
 
     private void markFailed(SurveyRecord survey, int attemptNumber, String reason) {

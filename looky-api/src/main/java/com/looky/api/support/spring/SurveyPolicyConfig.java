@@ -13,12 +13,9 @@ public class SurveyPolicyConfig {
 
     @Bean
     public SurveyPolicy surveyPolicy(
-            @Value("${looky.survey.result-open-delay:}") String resultOpenDelay,
-            @Value("${looky.survey.result-open-delay-hours:24}") long resultOpenDelayHours
+            @Value("${looky.survey.result-open-delay:0m}") String resultOpenDelay
     ) {
-        Duration delay = resultOpenDelay.isBlank()
-                ? Duration.ofHours(resultOpenDelayHours)
-                : DurationStyle.detectAndParse(resultOpenDelay);
+        Duration delay = DurationStyle.detectAndParse(resultOpenDelay);
         return new SurveyPolicy(delay);
     }
 }

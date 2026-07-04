@@ -19,10 +19,7 @@ import com.looky.survey.application.dto.SubmissionCompletedResult;
 import com.looky.survey.application.dto.SubmissionStartedResult;
 import org.junit.jupiter.api.Test;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +38,7 @@ class ResultQueryServiceTest {
     private final ResultQueryService service = new ResultQueryService(
             surveyRepository,
             resultRepository,
-            new ResultStatusResolver(submissionRepository, Clock.fixed(Instant.parse("2026-06-22T18:00:00Z"), ZoneId.of("Asia/Seoul")))
+            new ResultStatusResolver(submissionRepository)
     );
 
     @Test
@@ -81,7 +78,7 @@ class ResultQueryServiceTest {
         )));
         ResultQueryService signingService = new ResultQueryService(
                 surveyRepository, resultRepository,
-                new ResultStatusResolver(submissionRepository, Clock.fixed(Instant.parse("2026-06-22T18:00:00Z"), ZoneId.of("Asia/Seoul"))),
+                new ResultStatusResolver(submissionRepository),
                 key -> "https://signed.example/" + key
         );
 
@@ -265,7 +262,7 @@ class ResultQueryServiceTest {
         }
 
         @Override
-        public List<SurveyRecord> findResultGenerationCandidates(OffsetDateTime now) {
+        public List<SurveyRecord> findResultGenerationCandidates() {
             throw new UnsupportedOperationException("not used in result query tests");
         }
 

@@ -66,7 +66,7 @@ class SurveyCommandServiceTest {
             characterPackRepository,
             clock,
             new SurveyPolicy(Duration.ofHours(24)),
-            new ResultStatusResolver(submissionRepository, clock),
+            new ResultStatusResolver(submissionRepository),
             resultRepository
     );
 
@@ -103,7 +103,7 @@ class SurveyCommandServiceTest {
                 characterPackRepository,
                 clock,
                 new SurveyPolicy(Duration.ZERO),
-                new ResultStatusResolver(submissionRepository, clock),
+                new ResultStatusResolver(submissionRepository),
                 resultRepository
         );
 
@@ -122,7 +122,7 @@ class SurveyCommandServiceTest {
                 characterPackRepository,
                 clock,
                 new SurveyPolicy(Duration.ofHours(24)),
-                new ResultStatusResolver(submissionRepository, clock),
+                new ResultStatusResolver(submissionRepository),
                 resultRepository,
                 List.of("dup123", "new456")
         );
@@ -262,7 +262,7 @@ class SurveyCommandServiceTest {
                 characterPackRepository,
                 clock,
                 new SurveyPolicy(Duration.ofHours(24)),
-                new ResultStatusResolver(submissionRepository, clock),
+                new ResultStatusResolver(submissionRepository),
                 resultRepository,
                 List.of("survey1", "dup111", "peer22")
         );
@@ -351,7 +351,7 @@ class SurveyCommandServiceTest {
     }
 
     @Test
-    void getSurveyStatusReturnsGeneratingWhenOpenTimeReachedWithLowPeerCount() {
+    void getSurveyStatusReturnsCollectingWhenOpenTimeReachedWithLowPeerCount() {
         SurveyCommandService zeroDelayService = new SurveyCommandService(
                 surveyRepository,
                 questionRepository,
@@ -359,7 +359,7 @@ class SurveyCommandServiceTest {
                 characterPackRepository,
                 clock,
                 new SurveyPolicy(Duration.ZERO),
-                new ResultStatusResolver(submissionRepository, clock),
+                new ResultStatusResolver(submissionRepository),
                 resultRepository
         );
         SurveyCreatedResult created = zeroDelayService.createSurvey(new CreateSurveyCommand("만두"));
@@ -369,8 +369,8 @@ class SurveyCommandServiceTest {
 
         SurveyStatusResult result = zeroDelayService.getSurveyStatus(created.surveyCode());
 
-        assertEquals(ResultStatus.GENERATING, result.resultStatus());
-        assertEquals(ResultGenerationPhase.QUEUED, result.generationPhase());
+        assertEquals(ResultStatus.COLLECTING_PEER_RESPONSES, result.resultStatus());
+        assertEquals(null, result.generationPhase());
         assertEquals(2, result.peerSubmissionCount());
         assertEquals(0, result.remainingSecondsToResultOpen());
     }
@@ -536,7 +536,7 @@ class SurveyCommandServiceTest {
         }
 
         @Override
-        public List<SurveyRecord> findResultGenerationCandidates(OffsetDateTime now) {
+        public List<SurveyRecord> findResultGenerationCandidates() {
             throw new UnsupportedOperationException("not used in survey command tests");
         }
 

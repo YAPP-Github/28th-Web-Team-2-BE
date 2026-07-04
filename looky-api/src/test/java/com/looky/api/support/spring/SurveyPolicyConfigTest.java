@@ -23,3 +23,15 @@ class SurveyPolicyConfigTest {
         assertEquals(Duration.ofMinutes(20), surveyPolicy.resultOpenDelay());
     }
 }
+
+@SpringBootTest(classes = SurveyPolicyConfig.class)
+class SurveyPolicyConfigDefaultTest {
+
+    @Autowired
+    private SurveyPolicy surveyPolicy;
+
+    @Test
+    void surveyPolicyDefaultsToZeroDelay() {
+        assertEquals(Duration.ZERO, surveyPolicy.resultOpenDelay());
+    }
+}
