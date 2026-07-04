@@ -245,7 +245,7 @@ class ResultGenerationServiceTest {
     }
 
     @Test
-    void generateReadyResultsCreatesResultWhenOpenTimePassedWithLowPeerCount() {
+    void generateReadyResultsSkipsWhenPeerCountIsLowAfterOpenTime() {
         SurveyRecord survey = survey(ResultStatus.WAITING_RESULT_OPEN_TIME, OffsetDateTime.now(clock).minusMinutes(1));
         surveyRepository.save(survey);
         submissionRepository.completedSelfSurveyIds.add(survey.id());
@@ -253,9 +253,9 @@ class ResultGenerationServiceTest {
 
         int generatedCount = service.generateReadyResults();
 
-        assertEquals(1, generatedCount);
-        assertEquals(List.of(ResultStatus.GENERATING, ResultStatus.READY), surveyRepository.statusUpdates.get(survey.id()));
-        assertTrue(resultRepository.resultsBySurveyId.containsKey(survey.id()));
+        assertEquals(0, generatedCount);
+        assertFalse(resultRepository.resultsBySurveyId.containsKey(survey.id()));
+        assertTrue(surveyRepository.statusUpdates.isEmpty());
     }
 
     @Test
@@ -564,7 +564,7 @@ class ResultGenerationServiceTest {
         }
 
         @Override
-        public List<SurveyRecord> findResultGenerationCandidates(OffsetDateTime now) {
+        public List<SurveyRecord> findResultGenerationCandidates() {
             return surveys.values().stream()
                     .filter(survey -> List.of(
                             ResultStatus.WAITING_SELF_RESPONSE,

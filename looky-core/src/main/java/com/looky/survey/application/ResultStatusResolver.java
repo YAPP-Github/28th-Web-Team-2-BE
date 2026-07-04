@@ -4,18 +4,13 @@ import com.looky.submission.application.SubmissionRepository;
 import com.looky.survey.domain.ResultStatus;
 import org.springframework.stereotype.Component;
 
-import java.time.Clock;
-import java.time.OffsetDateTime;
-
 @Component
 public class ResultStatusResolver {
 
     private final SubmissionRepository submissionRepository;
-    private final Clock clock;
 
-    public ResultStatusResolver(SubmissionRepository submissionRepository, Clock clock) {
+    public ResultStatusResolver(SubmissionRepository submissionRepository) {
         this.submissionRepository = submissionRepository;
-        this.clock = clock;
     }
 
     public ResultStatus resolve(SurveyRecord survey) {
@@ -26,8 +21,7 @@ public class ResultStatusResolver {
         if (!submissionRepository.existsCompletedSelfSubmission(survey.id())) {
             return ResultStatus.WAITING_SELF_RESPONSE;
         }
-        if (submissionRepository.countCompletedPeerSubmissions(survey.id()) >= survey.requiredPeerSubmissionCount()
-                || !OffsetDateTime.now(clock).isBefore(survey.resultAvailableAt())) {
+        if (submissionRepository.countCompletedPeerSubmissions(survey.id()) >= survey.requiredPeerSubmissionCount()) {
             return ResultStatus.GENERATING;
         }
         return ResultStatus.COLLECTING_PEER_RESPONSES;

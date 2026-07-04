@@ -64,7 +64,7 @@ public class SurveyRepositoryImpl implements SurveyRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public List<SurveyRecord> findResultGenerationCandidates(OffsetDateTime now) {
+    public List<SurveyRecord> findResultGenerationCandidates() {
         return surveyJpaRepository.findByResultStatusIn(RESULT_GENERATION_CANDIDATE_STATUSES)
                 .stream()
                 .map(this::toRecord)
