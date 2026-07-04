@@ -63,7 +63,7 @@ class ResultQueryServiceTest {
         assertEquals("https://cdn.looky.my/results/b91/hidden.png", result.quadrantImageUrls().get("HIDDEN"));
         assertEquals("https://cdn.looky.my/results/b91/unknown.png", result.quadrantImageUrls().get("UNKNOWN"));
         assertEquals(4, result.quadrantImageUrls().size());
-        assertEquals("마음을 잘 여는 사람", result.overall().keyword());
+        assertEquals("마음을 잘 여는", result.overall().keyword());
         assertEquals("대화를 여는 다정한 기운", result.overall().analysisTitle());
         assertEquals("앞장서다 혼자 짐을 다 안을 때가 있어요.\n한 번만 속도 맞춰볼까요? 하고 먼저 물어보세요.\n주변도 더 편하게 움직이고 관계가 오래 따뜻하게 돌아올 거예요.", result.overall().tip());
         assertEquals("탐험가", result.quadrants().get("OPEN").definitionKeyword());
@@ -195,7 +195,7 @@ class ResultQueryServiceTest {
 
     private ResultOverviewRecord overview() {
         return new ResultOverviewRecord(
-                "마음을 잘 여는 사람",
+                "마음을 잘 여는",
                 "대화를 여는 다정한 기운",
                 "낯선 자리에서도 \"먼저 같이 해볼까요?\" 하고 말을 건넵니다. 주변도 금세 편하게 반응하고 흐름이 부드러워집니다. 끝나고 나면 따뜻한 여운이 오래 남습니다.",
                 "앞장서다 혼자 짐을 다 안을 때가 있어요.\n한 번만 속도 맞춰볼까요? 하고 먼저 물어보세요.\n주변도 더 편하게 움직이고 관계가 오래 따뜻하게 돌아올 거예요."

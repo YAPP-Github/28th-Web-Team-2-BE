@@ -25,7 +25,7 @@ class OpenAiResultNarrativeClientTest {
         var narrative = OpenAiResultNarrativeClient.toResultNarrative(output, List.of(11L, 12L));
 
         assertEquals(List.of("호기심 많은", "유연한"), narrative.adjectivesBySubmissionAnswerId().get(11L));
-        assertEquals("마음을 잘 여는 사람", narrative.overview().keyword());
+        assertEquals("마음을 잘 여는", narrative.overview().keyword());
         assertEquals("대화를 자연스럽게 여는 온도", narrative.overview().analysisTitle());
         assertEquals("타인이 먼저 발견하는 강점", narrative.quadrants().get(ResultQuadrantType.BLIND).interpretation());
         assertEquals("세상을 여는", narrative.quadrants().get(ResultQuadrantType.OPEN).oneLineDefinition());
@@ -187,7 +187,7 @@ class OpenAiResultNarrativeClientTest {
 
     private static OpenAiResultNarrativeClient.OverallNarrative overview() {
         var overview = new OpenAiResultNarrativeClient.OverallNarrative();
-        overview.keyword = "마음을 잘 여는 사람";
+        overview.keyword = "마음을 잘 여는";
         overview.analysisTitle = "대화를 자연스럽게 여는 온도";
         overview.analysisBody = "낯선 모임에서도 \"먼저 같이 해볼게요\" 하고 자연스럽게 말을 꺼냅니다. 주변 사람들도 금세 긴장을 풀고 반응이 부드러워집니다. 끝나고 나면 편안한 인상으로 기억됩니다.";
         overview.tip = """
