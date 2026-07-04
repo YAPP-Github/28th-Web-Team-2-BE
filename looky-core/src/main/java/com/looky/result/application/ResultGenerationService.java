@@ -142,20 +142,22 @@ public class ResultGenerationService {
                     ResultNarrativeGeneration narrativeGeneration = narrativeClient.generate(answers);
                     ResultNarrative narrative = narrativeGeneration.narrative();
                     log.info(
-                            "ai.narrative.response surveyId={} surveyCode={} source={} model={} response={}",
+                            "ai.narrative.response surveyId={} surveyCode={} source={} model={} overallKeyword={} response={}",
                             survey.id(),
                             survey.surveyCode(),
                             narrativeClient.getClass().getSimpleName(),
                             narrativeClient.modelName(),
+                            narrative.overview().keyword(),
                             narrative
                     );
                     logNarrativeUsage(survey, narrativeGeneration);
                     resultRepository.saveNarrative(survey.id(), answers, narrative, now);
                     log.info(
-                            "result.narrative.saved surveyId={} surveyCode={} answerCount={} quadrantCount={}",
+                            "result.narrative.saved surveyId={} surveyCode={} answerCount={} overallKeyword={} quadrantCount={}",
                             survey.id(),
                             survey.surveyCode(),
                             answers.size(),
+                            narrative.overview().keyword(),
                             narrative.quadrants().size()
                     );
                 }
