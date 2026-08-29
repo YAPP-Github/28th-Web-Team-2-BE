@@ -1,0 +1,57 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.codex/hooks/pre-session.js\"",
+            "timeout": 5,
+            "statusMessage": "Loading Backend pre-session routing...",
+            "additionalContextLimit": 2000
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "matcher": "manual|auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.codex/hooks/pre-compact.js\"",
+            "timeout": 10,
+            "statusMessage": "Saving Codex compact checkpoint..."
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "matcher": "manual|auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.codex/hooks/post-compact.js\"",
+            "timeout": 5,
+            "statusMessage": "Preparing compact restore context..."
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.codex/hooks/pre-push-tests.js\"",
+            "timeout": 900,
+            "statusMessage": "Checking diff and Gradle build before git push..."
+          }
+        ]
+      }
+    ]
+  }
+}

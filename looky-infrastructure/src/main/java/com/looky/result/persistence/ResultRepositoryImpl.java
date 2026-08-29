@@ -3,8 +3,10 @@ package com.looky.result.persistence;
 import com.looky.result.application.ResultQuadrantRecord;
 import com.looky.result.application.ResultAnswerAdjectiveRecord;
 import com.looky.result.application.ResultNarrative;
+import com.looky.result.application.ResultOverviewRecord;
 import com.looky.result.application.ResultRecord;
 import com.looky.result.application.ResultRepository;
+import com.looky.result.domain.ResultQuadrantType;
 import com.looky.survey.domain.ResultStatus;
 import com.looky.survey.persistence.SurveyJpaEntity;
 import com.looky.survey.persistence.SurveyJpaRepository;
@@ -17,7 +19,6 @@ import java.util.Optional;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import com.looky.result.domain.ResultQuadrantType;
 
 @Repository
 @Transactional(readOnly = true)
@@ -100,22 +101,27 @@ public class ResultRepositoryImpl implements ResultRepository {
             ResultQuadrantJpaEntity entity = existing.get(quadrant.quadrantType());
             if (entity == null) {
                 resultQuadrantJpaRepository.save(new ResultQuadrantJpaEntity(result, quadrant));
-            } else {
-                entity.completeImage(quadrant.imageUrl(), quadrant.s3ObjectKey(), quadrant.selectedVariantKey());
+                continue;
             }
+            entity.completeImage(quadrant.imageUrl(), quadrant.s3ObjectKey(), quadrant.selectedVariantKey());
         }
         survey.updateResultStatus(ResultStatus.READY);
     }
 
     private ResultRecord toRecord(ResultJpaEntity entity) {
+        ResultOverviewRecord overview = null;
+        if (entity.getOverallKeyword() != null) {
+            overview = new ResultOverviewRecord(
+                    entity.getOverallKeyword(),
+                    entity.getOverallAnalysisTitle(),
+                    entity.getOverallAnalysis(),
+                    entity.getActionTip()
+            );
+        }
         return new ResultRecord(
                 entity.getId(),
                 entity.getSurvey().getId(),
-                entity.getOverallKeyword() == null ? null : new com.looky.result.application.ResultOverviewRecord(
-                        entity.getOverallKeyword(),
-                        entity.getOverallAnalysisTitle(),
-                        entity.getOverallAnalysis(),
-                        entity.getActionTip()),
+                overview,
                 resultQuadrantJpaRepository.findByResult_Id(entity.getId()).stream()
                         .map(quadrant -> new ResultQuadrantRecord(
                                 quadrant.getQuadrantType(),

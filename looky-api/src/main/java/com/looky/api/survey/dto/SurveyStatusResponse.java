@@ -22,9 +22,10 @@ public record SurveyStatusResponse(
         String resultUrl
 ) {
     public static SurveyStatusResponse from(SurveyStatusResult result) {
-        String resultUrl = result.resultStatus() == ResultStatus.READY
-                ? "https://looky.my/" + result.surveyCode() + "/result"
-                : null;
+        String resultUrl = null;
+        if (result.resultStatus() == ResultStatus.READY) {
+            resultUrl = "https://looky.my/" + result.surveyCode() + "/result";
+        }
         return new SurveyStatusResponse(
                 result.surveyCode(),
                 result.userNickname(),

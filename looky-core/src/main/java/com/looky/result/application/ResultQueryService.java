@@ -3,9 +3,9 @@ package com.looky.result.application;
 import com.looky.common.exception.ErrorCode;
 import com.looky.common.exception.LookyException;
 import com.looky.result.domain.ResultQuadrantType;
+import com.looky.survey.application.ResultStatusResolver;
 import com.looky.survey.application.SurveyRecord;
 import com.looky.survey.application.SurveyRepository;
-import com.looky.survey.application.ResultStatusResolver;
 import com.looky.survey.application.dto.SurveyResultResult;
 import com.looky.survey.application.dto.SurveyResultQuadrant;
 import com.looky.survey.domain.ResultStatus;
@@ -77,7 +77,7 @@ public class ResultQueryService {
     private Map<ResultQuadrantType, String> toQuadrantImageUrls(ResultRecord result) {
         Map<ResultQuadrantType, String> imageUrls = new EnumMap<>(ResultQuadrantType.class);
         for (ResultQuadrantRecord quadrant : result.quadrants()) {
-            imageUrls.put(quadrant.quadrantType(), quadrant.s3ObjectKey() == null ? quadrant.imageUrl() : resultUrlSigner.sign(quadrant.s3ObjectKey()));
+            imageUrls.put(quadrant.quadrantType(), resolveImageUrl(quadrant));
         }
         for (ResultQuadrantType type : ResultQuadrantType.values()) {
             String imageUrl = imageUrls.get(type);
@@ -86,6 +86,14 @@ public class ResultQueryService {
             }
         }
         return imageUrls;
+    }
+
+    private String resolveImageUrl(ResultQuadrantRecord quadrant) {
+        String s3ObjectKey = quadrant.s3ObjectKey();
+        if (s3ObjectKey == null) {
+            return quadrant.imageUrl();
+        }
+        return resultUrlSigner.sign(s3ObjectKey);
     }
 
     private Map<ResultQuadrantType, String> toQuadrantInterpretations(ResultRecord result) {
@@ -113,9 +121,8 @@ public class ResultQueryService {
     }
 
     private ResultQuadrantRecord requireQuadrant(ResultRecord result, ResultQuadrantType type) {
-        return result.quadrants().stream()
-                .filter(quadrant -> quadrant.quadrantType() == type)
-                .findFirst()
+        return result.quadrants()
+                .find(type)
                 .orElseThrow(() -> new LookyException(ErrorCode.INTERNAL_SERVER_ERROR));
     }
 

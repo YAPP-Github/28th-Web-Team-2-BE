@@ -48,10 +48,16 @@ final class OpenAiUsageMapper {
             return optional.orElse(null);
         }
         if (value instanceof OptionalLong optionalLong) {
-            return optionalLong.isPresent() ? optionalLong.getAsLong() : null;
+            if (optionalLong.isEmpty()) {
+                return null;
+            }
+            return optionalLong.getAsLong();
         }
         if (value instanceof OptionalInt optionalInt) {
-            return optionalInt.isPresent() ? optionalInt.getAsInt() : null;
+            if (optionalInt.isEmpty()) {
+                return null;
+            }
+            return optionalInt.getAsInt();
         }
         return value;
     }

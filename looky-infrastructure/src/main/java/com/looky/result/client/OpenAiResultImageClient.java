@@ -160,7 +160,10 @@ public class OpenAiResultImageClient implements ResultImageClient {
             return "reference-image-%d.png".formatted(index + 1);
         }
         int slashIndex = assetKey.lastIndexOf('/');
-        String filename = slashIndex >= 0 ? assetKey.substring(slashIndex + 1) : assetKey;
+        String filename = assetKey;
+        if (slashIndex >= 0) {
+            filename = assetKey.substring(slashIndex + 1);
+        }
         if (filename.isBlank()) {
             return "reference-image-%d.png".formatted(index + 1);
         }
@@ -223,11 +226,14 @@ public class OpenAiResultImageClient implements ResultImageClient {
     private static ResultImageGeneration extractImageGeneration(String responseBody) {
         try {
             OpenAiImageResponse response = OBJECT_MAPPER.readValue(responseBody, OpenAiImageResponse.class);
-            String image = response.data == null ? null : response.data.stream()
-                    .map(imageData -> imageData.b64Json)
-                    .filter(value -> value != null && !value.isBlank())
-                    .findFirst()
-                    .orElse(null);
+            String image = null;
+            if (response.data != null) {
+                image = response.data.stream()
+                        .map(imageData -> imageData.b64Json)
+                        .filter(value -> value != null && !value.isBlank())
+                        .findFirst()
+                        .orElse(null);
+            }
             if (image == null) {
                 throw new IllegalArgumentException("OpenAI image response is missing PNG data");
             }
@@ -250,14 +256,20 @@ public class OpenAiResultImageClient implements ResultImageClient {
         if (usage == null) {
             return null;
         }
+        Long textTokens = null;
+        Long imageTokens = null;
+        if (usage.inputTokensDetails != null) {
+            textTokens = usage.inputTokensDetails.textTokens;
+            imageTokens = usage.inputTokensDetails.imageTokens;
+        }
         return new ResultAiUsage(
                 usage.inputTokens,
                 usage.outputTokens,
                 usage.totalTokens,
                 null,
                 null,
-                usage.inputTokensDetails == null ? null : usage.inputTokensDetails.textTokens,
-                usage.inputTokensDetails == null ? null : usage.inputTokensDetails.imageTokens
+                textTokens,
+                imageTokens
         );
     }
 

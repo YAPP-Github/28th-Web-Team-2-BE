@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ponytail Gain"
+  short_description: "Show measured Ponytail impact"
+  default_prompt: "Use $ponytail-gain to show the published Ponytail impact scoreboard."

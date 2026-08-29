@@ -1,12 +1,12 @@
 package com.looky.result.application;
 
 import com.looky.characterpack.application.CharacterPackRepository;
+import com.looky.result.domain.QuadrantWorkStatus;
+import com.looky.result.domain.ResultGenerationPhase;
 import com.looky.submission.application.SubmissionRepository;
 import com.looky.survey.application.SurveyRecord;
 import com.looky.survey.application.SurveyRepository;
 import com.looky.survey.domain.ResultStatus;
-import com.looky.result.domain.ResultGenerationPhase;
-import com.looky.result.domain.QuadrantWorkStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -14,9 +14,9 @@ import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.Executor;
 
 @Service
 @Slf4j
@@ -26,14 +26,11 @@ public class ResultGenerationService {
     private final SubmissionRepository submissionRepository;
     private final ResultRepository resultRepository;
     private final ResultGeneratorClient resultGeneratorClient;
-    private final ResultGenerationSourceReader sourceReader;
-    private final ResultNarrativeClient narrativeClient;
     private final ResultGenerationPolicy resultGenerationPolicy;
     private final Clock clock;
     private final ResultImageClient resultImageClient;
-    private final ResultImageStorage resultImageStorage;
-    private final CharacterPackRepository characterPackRepository;
-    private final Executor resultImageGenerationExecutor;
+    private final ResultNarrativeGenerationProcessor resultNarrativeGenerationProcessor;
+    private final ResultImageGenerationProcessor resultImageGenerationProcessor;
 
     public ResultGenerationService(
             SurveyRepository surveyRepository,
@@ -45,7 +42,20 @@ public class ResultGenerationService {
             ResultGenerationPolicy resultGenerationPolicy,
             Clock clock
     ) {
-        this(surveyRepository, submissionRepository, resultRepository, resultGeneratorClient, sourceReader, narrativeClient, resultGenerationPolicy, clock, null, null, null, Runnable::run);
+        this(
+                surveyRepository,
+                submissionRepository,
+                resultRepository,
+                resultGeneratorClient,
+                sourceReader,
+                narrativeClient,
+                resultGenerationPolicy,
+                clock,
+                null,
+                null,
+                null,
+                Runnable::run
+        );
     }
 
     public ResultGenerationService(
@@ -61,7 +71,20 @@ public class ResultGenerationService {
             ResultImageStorage resultImageStorage,
             CharacterPackRepository characterPackRepository
     ) {
-        this(surveyRepository, submissionRepository, resultRepository, resultGeneratorClient, sourceReader, narrativeClient, resultGenerationPolicy, clock, resultImageClient, resultImageStorage, characterPackRepository, Runnable::run);
+        this(
+                surveyRepository,
+                submissionRepository,
+                resultRepository,
+                resultGeneratorClient,
+                sourceReader,
+                narrativeClient,
+                resultGenerationPolicy,
+                clock,
+                resultImageClient,
+                resultImageStorage,
+                characterPackRepository,
+                Runnable::run
+        );
     }
 
     @Autowired
@@ -83,300 +106,259 @@ public class ResultGenerationService {
         this.submissionRepository = submissionRepository;
         this.resultRepository = resultRepository;
         this.resultGeneratorClient = resultGeneratorClient;
-        this.sourceReader = sourceReader;
-        this.narrativeClient = narrativeClient;
         this.resultGenerationPolicy = resultGenerationPolicy;
         this.clock = clock;
         this.resultImageClient = resultImageClient;
-        this.resultImageStorage = resultImageStorage;
-        this.characterPackRepository = characterPackRepository;
-        this.resultImageGenerationExecutor = resultImageGenerationExecutor;
+        this.resultNarrativeGenerationProcessor = new ResultNarrativeGenerationProcessor(
+                resultRepository,
+                surveyRepository,
+                sourceReader,
+                narrativeClient
+        );
+        this.resultImageGenerationProcessor = new ResultImageGenerationProcessor(
+                resultRepository,
+                resultImageClient,
+                resultImageStorage,
+                characterPackRepository,
+                resultImageGenerationExecutor
+        );
     }
 
     public int generateReadyResults() {
         OffsetDateTime now = OffsetDateTime.now(clock);
         List<SurveyRecord> candidates = surveyRepository.findResultGenerationCandidates();
+        logBatchStarted(candidates);
         int generatedCount = 0;
 
-        if (!candidates.isEmpty()) {
-            log.info("result.generation.batch.started candidateCount={}", candidates.size());
-        }
         for (SurveyRecord survey : candidates) {
-            if (!isReadyToGenerate(survey)) {
-                continue;
-            }
-            if (!surveyRepository.markGenerating(survey.id(), resultGenerationPolicy.maxAttempts())) {
-                continue;
-            }
-            surveyRepository.updateGenerationPhase(survey.id(), ResultGenerationPhase.QUEUED);
-            int attemptNumber = survey.resultGenerationAttemptCount() + 1;
-            long peerSubmissionCount = submissionRepository.countCompletedPeerSubmissions(survey.id());
-            log.info(
-                    "result.generation.started surveyId={} surveyCode={} attempt={} peerSubmissionCount={} requiredPeerSubmissionCount={} resultAvailableAt={} narrativeExists={} imageClient={} imageModel={}",
-                    survey.id(),
-                    survey.surveyCode(),
-                    attemptNumber,
-                    peerSubmissionCount,
-                    survey.requiredPeerSubmissionCount(),
-                    survey.resultAvailableAt(),
-                    resultRepository.hasNarrative(survey.id()),
-                    resultImageClient == null ? "legacy-generator" : resultImageClient.getClass().getSimpleName(),
-                    resultImageClient == null ? null : resultImageClient.modelName()
-            );
-
-            try {
-                if (!resultRepository.hasNarrative(survey.id())) {
-                    surveyRepository.updateGenerationPhase(survey.id(), ResultGenerationPhase.NARRATIVE_GENERATING);
-                    List<ResultAnswerAdjectiveRecord> answers = sourceReader.readCompletedAnswers(survey.id());
-                    String narrativePrompt = ResultNarrativePromptComposer.compose(answers);
-                    log.info(
-                            "ai.narrative.request surveyId={} surveyCode={} source={} model={} reason=narrative_missing answerCount={} instructions=\n{}\ninput=\n{}",
-                            survey.id(),
-                            survey.surveyCode(),
-                            narrativeClient.getClass().getSimpleName(),
-                            narrativeClient.modelName(),
-                            answers.size(),
-                            ResultPromptTemplates.NARRATIVE_INSTRUCTIONS,
-                            narrativePrompt
-                    );
-                    ResultNarrativeGeneration narrativeGeneration = narrativeClient.generate(answers);
-                    ResultNarrative narrative = narrativeGeneration.narrative();
-                    log.info(
-                            "ai.narrative.response surveyId={} surveyCode={} source={} model={} overallKeyword={} response={}",
-                            survey.id(),
-                            survey.surveyCode(),
-                            narrativeClient.getClass().getSimpleName(),
-                            narrativeClient.modelName(),
-                            narrative.overview().keyword(),
-                            narrative
-                    );
-                    logNarrativeUsage(survey, narrativeGeneration);
-                    resultRepository.saveNarrative(survey.id(), answers, narrative, now);
-                    log.info(
-                            "result.narrative.saved surveyId={} surveyCode={} answerCount={} overallKeyword={} quadrantCount={}",
-                            survey.id(),
-                            survey.surveyCode(),
-                            answers.size(),
-                            narrative.overview().keyword(),
-                            narrative.quadrants().size()
-                    );
-                }
-                if (resultImageClient == null) {
-                    GeneratedResult generatedResult = resultGeneratorClient.generate(new ResultGenerationRequest(survey, submissionRepository.countCompletedPeerSubmissions(survey.id())));
-                    resultRepository.saveReadyResult(survey.id(), generatedResult.toQuadrants(), now);
-                    ResultRecord readyResult = resultRepository.findBySurveyId(survey.id()).orElseThrow();
-                    log.info(
-                            "result.ready surveyId={} surveyCode={} overviewKeyword={} quadrantStatuses={} selectedVariantKeys={}",
-                            survey.id(),
-                            survey.surveyCode(),
-                            readyResult.overview() == null ? null : readyResult.overview().keyword(),
-                            ResultLogSummary.quadrantStatuses(readyResult),
-                            ResultLogSummary.selectedVariantKeys(readyResult)
-                    );
-                    generatedCount++;
-                } else {
-                    List<ResultQuadrantRecord> imageWorkCandidates = resultRepository.findImageWorkCandidates(survey.id(), resultGenerationPolicy.maxAttempts());
-                    if (!imageWorkCandidates.isEmpty()) {
-                        surveyRepository.updateGenerationPhase(
-                                survey.id(),
-                                imageWorkCandidates.stream().anyMatch(quadrant -> quadrant.workStatus() == QuadrantWorkStatus.FAILED)
-                                        ? ResultGenerationPhase.RETRYING
-                                        : ResultGenerationPhase.IMAGE_GENERATING
-                        );
-                    }
-                    String baseAssetKey = characterPackRepository.findBaseAssetKey(
-                                    survey.characterPackKey(),
-                                    survey.characterPackVersion()
-                            )
-                            .orElseThrow(() -> new IllegalStateException(
-                                    "Character pack base asset not found. packKey=%s packVersion=%s"
-                                            .formatted(survey.characterPackKey(), survey.characterPackVersion())));
-                    List<CompletableFuture<Void>> imageFutures = imageWorkCandidates.stream()
-                            .map(quadrant -> CompletableFuture.runAsync(
-                                    () -> generateQuadrantImage(survey, quadrant, baseAssetKey),
-                                    resultImageGenerationExecutor
-                            ))
-                            .toList();
-                    imageFutures.forEach(CompletableFuture::join);
-                    ResultRecord result = resultRepository.findBySurveyId(survey.id()).orElseThrow();
-                    if (result.quadrants().stream().allMatch(quadrant -> quadrant.workStatus() == QuadrantWorkStatus.IMAGE_READY)) {
-                        resultRepository.saveReadyResult(survey.id(), result.quadrants(), now);
-                        ResultRecord readyResult = resultRepository.findBySurveyId(survey.id()).orElseThrow();
-                        log.info(
-                                "result.ready surveyId={} surveyCode={} overviewKeyword={} quadrantStatuses={} selectedVariantKeys={}",
-                                survey.id(),
-                                survey.surveyCode(),
-                                readyResult.overview() == null ? null : readyResult.overview().keyword(),
-                                ResultLogSummary.quadrantStatuses(readyResult),
-                                ResultLogSummary.selectedVariantKeys(readyResult)
-                        );
-                        generatedCount++;
-                    } else if (result.quadrants().stream().anyMatch(quadrant -> quadrant.workStatus() == QuadrantWorkStatus.FAILED
-                            && quadrant.attemptCount() >= resultGenerationPolicy.maxAttempts())) {
-                        markFailed(survey, attemptNumber, "quadrant image retries exhausted");
-                    } else if (result.quadrants().stream().anyMatch(quadrant -> quadrant.workStatus() == QuadrantWorkStatus.FAILED)) {
-                        surveyRepository.updateGenerationPhase(survey.id(), ResultGenerationPhase.RETRYING);
-                    }
-                }
-            } catch (RuntimeException exception) {
-                log.warn(
-                        "result.generation.failed surveyId={} surveyCode={} attempt={} reason={}",
-                        survey.id(),
-                        survey.surveyCode(),
-                        attemptNumber,
-                        exception.getMessage(),
-                        exception
-                );
-                if (attemptNumber >= resultGenerationPolicy.maxAttempts()) {
-                    markFailed(survey, attemptNumber, exception.getMessage());
-                } else {
-                    surveyRepository.updateGenerationPhase(survey.id(), ResultGenerationPhase.QUEUED);
-                }
-            }
+            generatedCount += generateResult(survey, now);
         }
 
-        if (generatedCount > 0) {
-            log.info("result.generation.batch.completed generatedCount={}", generatedCount);
-        }
+        logBatchCompleted(generatedCount);
         return generatedCount;
     }
 
-    private void generateQuadrantImage(
-            SurveyRecord survey,
-            ResultQuadrantRecord quadrant,
-            String baseAssetKey
-    ) {
+    private int generateResult(SurveyRecord survey, OffsetDateTime generatedAt) {
+        if (!isReadyToGenerate(survey)) {
+            return 0;
+        }
+        if (!surveyRepository.markGenerating(survey.id(), resultGenerationPolicy.maxAttempts())) {
+            return 0;
+        }
+        surveyRepository.updateGenerationPhase(survey.id(), ResultGenerationPhase.QUEUED);
+        int attemptNumber = survey.resultGenerationAttemptCount() + 1;
+        long peerSubmissionCount = submissionRepository.countCompletedPeerSubmissions(survey.id());
+        logGenerationStarted(survey, attemptNumber, peerSubmissionCount);
+
         try {
-            ResultImageRequest request = new ResultImageRequest(
-                    buildReferenceAwareImagePrompt(quadrant),
-                    List.of(baseAssetKey)
-            );
-            log.info(
-                    "ai.image.request surveyId={} surveyCode={} quadrant={} source={} model={} reason=quadrant_image_generation referenceAssetKeys={} prompt=\n{}",
-                    survey.id(),
-                    survey.surveyCode(),
-                    quadrant.quadrantType(),
-                    resultImageClient.getClass().getSimpleName(),
-                    resultImageClient.modelName(),
-                    request.referenceAssetKeys(),
-                    request.imagePrompt()
-            );
-            ResultImageGeneration imageGeneration = resultImageClient.generate(request);
-            byte[] imageBytes = imageGeneration.imageBytes();
-            log.info(
-                    "ai.image.response surveyId={} surveyCode={} quadrant={} source={} model={} generatedBytes={}",
-                    survey.id(),
-                    survey.surveyCode(),
-                    quadrant.quadrantType(),
-                    resultImageClient.getClass().getSimpleName(),
-                    resultImageClient.modelName(),
-                    imageBytes.length
-            );
-            logImageUsage(survey, quadrant, imageGeneration);
-            String key = resultImageStorage.upload(
-                    survey.surveyCode(),
-                    quadrant.quadrantType(),
-                    imageBytes
-            );
-            resultRepository.markQuadrantImageReady(survey.id(), quadrant.quadrantType(), key, null);
-            log.info(
-                    "result.image.ready surveyId={} surveyCode={} quadrant={} s3ObjectKey={}",
-                    survey.id(),
-                    survey.surveyCode(),
-                    quadrant.quadrantType(),
-                    key
-            );
-        } catch (RuntimeException imageException) {
-            log.warn(
-                    "result.image.failed surveyId={} surveyCode={} quadrant={} reason={}",
-                    survey.id(),
-                    survey.surveyCode(),
-                    quadrant.quadrantType(),
-                    imageException.getMessage(),
-                    imageException
-            );
-            resultRepository.markQuadrantImageFailed(survey.id(), quadrant.quadrantType(), imageException.getMessage());
+            return processClaimedResult(survey, generatedAt, attemptNumber);
+        } catch (RuntimeException exception) {
+            handleGenerationFailure(survey, attemptNumber, exception);
+            return 0;
         }
     }
 
-    private void logNarrativeUsage(SurveyRecord survey, ResultNarrativeGeneration generation) {
-        ResultAiUsage usage = generation.usage();
-        log.info(
-                "ai.narrative.usage surveyId={} surveyCode={} source={} model={} inputTokens={} outputTokens={} totalTokens={} cachedInputTokens={} reasoningOutputTokens={} textInputTokens={} imageInputTokens={}",
-                survey.id(),
-                survey.surveyCode(),
-                narrativeClient.getClass().getSimpleName(),
-                narrativeClient.modelName(),
-                inputTokens(usage),
-                outputTokens(usage),
-                totalTokens(usage),
-                cachedInputTokens(usage),
-                reasoningOutputTokens(usage),
-                textInputTokens(usage),
-                imageInputTokens(usage)
-        );
-    }
-
-    private void logImageUsage(
+    private int processClaimedResult(
             SurveyRecord survey,
-            ResultQuadrantRecord quadrant,
-            ResultImageGeneration generation
+            OffsetDateTime generatedAt,
+            int attemptNumber
     ) {
-        ResultAiUsage usage = generation.usage();
-        log.info(
-                "ai.image.usage surveyId={} surveyCode={} quadrant={} source={} model={} inputTokens={} outputTokens={} totalTokens={} cachedInputTokens={} reasoningOutputTokens={} textInputTokens={} imageInputTokens={}",
+        generateNarrativeIfMissing(survey, generatedAt);
+        if (resultImageClient == null) {
+            generateLegacyResult(survey, generatedAt);
+            return 1;
+        }
+        return generateImages(survey, generatedAt, attemptNumber);
+    }
+
+    private void generateNarrativeIfMissing(SurveyRecord survey, OffsetDateTime generatedAt) {
+        if (resultRepository.hasNarrative(survey.id())) {
+            return;
+        }
+        resultNarrativeGenerationProcessor.process(survey, generatedAt);
+    }
+
+    private int generateImages(
+            SurveyRecord survey,
+            OffsetDateTime generatedAt,
+            int attemptNumber
+    ) {
+        List<ResultQuadrantRecord> imageWorkCandidates = resultRepository.findImageWorkCandidates(
                 survey.id(),
-                survey.surveyCode(),
-                quadrant.quadrantType(),
-                resultImageClient.getClass().getSimpleName(),
-                resultImageClient.modelName(),
-                inputTokens(usage),
-                outputTokens(usage),
-                totalTokens(usage),
-                cachedInputTokens(usage),
-                reasoningOutputTokens(usage),
-                textInputTokens(usage),
-                imageInputTokens(usage)
+                resultGenerationPolicy.maxAttempts()
+        );
+        updateImageGenerationPhase(survey, imageWorkCandidates);
+        resultImageGenerationProcessor.process(survey, imageWorkCandidates);
+        return completeImageGeneration(survey, generatedAt, attemptNumber);
+    }
+
+    private int completeImageGeneration(
+            SurveyRecord survey,
+            OffsetDateTime generatedAt,
+            int attemptNumber
+    ) {
+        ResultQuadrants quadrants = findResult(survey.id()).quadrants();
+        if (quadrants.allImagesReady()) {
+            saveReadyResult(survey, quadrants.toList(), generatedAt);
+            return 1;
+        }
+        if (quadrants.hasExhaustedRetries(resultGenerationPolicy.maxAttempts())) {
+            markFailed(survey, attemptNumber, "quadrant image retries exhausted");
+            return 0;
+        }
+        if (quadrants.hasFailed()) {
+            surveyRepository.updateGenerationPhase(survey.id(), ResultGenerationPhase.RETRYING);
+        }
+        return 0;
+    }
+
+    private void updateImageGenerationPhase(
+            SurveyRecord survey,
+            List<ResultQuadrantRecord> imageWorkCandidates
+    ) {
+        if (imageWorkCandidates.isEmpty()) {
+            return;
+        }
+        surveyRepository.updateGenerationPhase(
+                survey.id(),
+                imageGenerationPhase(imageWorkCandidates)
         );
     }
 
-    private static Long inputTokens(ResultAiUsage usage) {
-        return usage == null ? null : usage.inputTokens();
+    private void logBatchStarted(List<SurveyRecord> candidates) {
+        if (candidates.isEmpty()) {
+            return;
+        }
+        log.info("result.generation.batch.started candidateCount={}", candidates.size());
     }
 
-    private static Long outputTokens(ResultAiUsage usage) {
-        return usage == null ? null : usage.outputTokens();
+    private void logBatchCompleted(int generatedCount) {
+        if (generatedCount > 0) {
+            log.info("result.generation.batch.completed generatedCount={}", generatedCount);
+        }
     }
 
-    private static Long totalTokens(ResultAiUsage usage) {
-        return usage == null ? null : usage.totalTokens();
+    private void logGenerationStarted(
+            SurveyRecord survey,
+            int attemptNumber,
+            long peerSubmissionCount
+    ) {
+        log.info(
+                "result.generation.started surveyId={} surveyCode={} attempt={} peerSubmissionCount={} requiredPeerSubmissionCount={} resultAvailableAt={} narrativeExists={} imageClient={} imageModel={}",
+                survey.id(),
+                survey.surveyCode(),
+                attemptNumber,
+                peerSubmissionCount,
+                survey.requiredPeerSubmissionCount(),
+                survey.resultAvailableAt(),
+                resultRepository.hasNarrative(survey.id()),
+                imageClientName(),
+                imageClientModel()
+        );
     }
 
-    private static Long cachedInputTokens(ResultAiUsage usage) {
-        return usage == null ? null : usage.cachedInputTokens();
+    private void handleGenerationFailure(
+            SurveyRecord survey,
+            int attemptNumber,
+            RuntimeException exception
+    ) {
+        log.warn(
+                "result.generation.failed surveyId={} surveyCode={} attempt={} reason={}",
+                survey.id(),
+                survey.surveyCode(),
+                attemptNumber,
+                exception.getMessage(),
+                exception
+        );
+        if (attemptNumber >= resultGenerationPolicy.maxAttempts()) {
+            markFailed(survey, attemptNumber, exception.getMessage());
+            return;
+        }
+        surveyRepository.updateGenerationPhase(survey.id(), ResultGenerationPhase.QUEUED);
     }
 
-    private static Long reasoningOutputTokens(ResultAiUsage usage) {
-        return usage == null ? null : usage.reasoningOutputTokens();
+    private void generateLegacyResult(SurveyRecord survey, OffsetDateTime generatedAt) {
+        long surveyId = survey.id();
+        GeneratedResult generatedResult = resultGeneratorClient.generate(
+                new ResultGenerationRequest(
+                        survey,
+                        submissionRepository.countCompletedPeerSubmissions(surveyId)
+                )
+        );
+        saveReadyResult(survey, generatedResult.toQuadrants(), generatedAt);
     }
 
-    private static Long textInputTokens(ResultAiUsage usage) {
-        return usage == null ? null : usage.textInputTokens();
+    private void saveReadyResult(
+            SurveyRecord survey,
+            List<ResultQuadrantRecord> quadrants,
+            OffsetDateTime readyAt
+    ) {
+        long surveyId = survey.id();
+        resultRepository.saveReadyResult(surveyId, quadrants, readyAt);
+        ResultRecord readyResult = findResult(surveyId);
+        log.info(
+                "result.ready surveyId={} surveyCode={} overviewKeyword={} quadrantStatuses={} selectedVariantKeys={}",
+                survey.id(),
+                survey.surveyCode(),
+                overviewKeyword(readyResult),
+                ResultLogSummary.quadrantStatuses(readyResult),
+                ResultLogSummary.selectedVariantKeys(readyResult)
+        );
     }
 
-    private static Long imageInputTokens(ResultAiUsage usage) {
-        return usage == null ? null : usage.imageInputTokens();
+    private ResultRecord findResult(long surveyId) {
+        Optional<ResultRecord> result = resultRepository.findBySurveyId(surveyId);
+        return result.orElseThrow();
+    }
+
+    private static String overviewKeyword(ResultRecord result) {
+        ResultOverviewRecord overview = result.overview();
+        if (overview == null) {
+            return null;
+        }
+        return overview.keyword();
+    }
+
+    private static ResultGenerationPhase imageGenerationPhase(
+            List<ResultQuadrantRecord> imageWorkCandidates
+    ) {
+        for (ResultQuadrantRecord quadrant : imageWorkCandidates) {
+            if (quadrant.workStatus() == QuadrantWorkStatus.FAILED) {
+                return ResultGenerationPhase.RETRYING;
+            }
+        }
+        return ResultGenerationPhase.IMAGE_GENERATING;
+    }
+
+    private String imageClientName() {
+        if (resultImageClient == null) {
+            return "legacy-generator";
+        }
+        Class<?> clientClass = resultImageClient.getClass();
+        return clientClass.getSimpleName();
+    }
+
+    private String imageClientModel() {
+        if (resultImageClient == null) {
+            return null;
+        }
+        return resultImageClient.modelName();
     }
 
     private boolean isReadyToGenerate(SurveyRecord survey) {
-        return submissionRepository.existsCompletedSelfSubmission(survey.id())
-                && submissionRepository.countCompletedPeerSubmissions(survey.id()) >= survey.requiredPeerSubmissionCount();
+        long surveyId = survey.id();
+        if (!submissionRepository.existsCompletedSelfSubmission(surveyId)) {
+            return false;
+        }
+        long peerSubmissionCount = submissionRepository.countCompletedPeerSubmissions(surveyId);
+        return peerSubmissionCount >= survey.requiredPeerSubmissionCount();
     }
 
     private void markFailed(SurveyRecord survey, int attemptNumber, String reason) {
+        long surveyId = survey.id();
         try {
-            surveyRepository.updateResultStatus(survey.id(), ResultStatus.FAILED);
-            surveyRepository.updateGenerationPhase(survey.id(), null);
+            surveyRepository.updateResultStatus(surveyId, ResultStatus.FAILED);
+            surveyRepository.updateGenerationPhase(surveyId, null);
             log.error(
                     "result.failed surveyId={} surveyCode={} attempt={} reason={}",
                     survey.id(),
@@ -389,41 +371,4 @@ public class ResultGenerationService {
         }
     }
 
-    private String buildReferenceAwareImagePrompt(ResultQuadrantRecord quadrant) {
-        ResultQuadrantImage image = quadrant.image();
-        return """
-                [캐릭터 — 절대 동결 / DO NOT ALTER]
-                Reference 이미지 = 이 햄스터의 디자인 기준(character sheet). 이목구비·비율·색·재질을 재해석하지 말고 100%% 동일하게 재현.
-                눈: 레퍼의 크기·형태·간격·위치 그대로. 유광 블랙. (크게/반짝/변형 금지)
-                코: 작은 분홍. 귀: 위치·크기·안쪽 핑크 유지.
-                두상/얼굴 비율, 뺨 둥근 정도 유지. 체형: 둥근 몸, 손가락 없는 짧은 팔, 짧은 다리. 흰색 무광.
-                입: 검정 윤곽선 없이 안쪽이 분홍인 벌린 입 (항상 이 형태, 검정 라인 두르지 말 것).
-                바꾸는 건 오직 포즈·시선·소품·배경뿐. 얼굴 구조는 레퍼 그대로.
-
-                [프레이밍 — 고정]
-                세로 포트레이트. 캐릭터 중앙에 크게, 약간 여백(하단 라벨 자리). 이목구비 중심 세로 ~50%%.
-
-                [색/스타일 — 고정]
-                중채도 발랄+차분 톤, 무드에 맞춰 팔레트 통일. 부드러운 3D 렌더. 귀엽지만 담백.
-
-                [제약 — 고정]
-                과한 파스텔 도배 금지. 하트·별·반짝이·낙서 금지. 눈·입 형태 변경 금지. 벌린 입에 검정 라인 금지.
-                다른 인물·캐릭터 그리지 말 것. 배경 복잡·디테일 과다 금지(군중·잡동사니 없음). 명시 안 된 소품 금지. 텍스트·워터마크·테두리 금지.
-
-                [이번 카드 — 변수]
-                상황/감정: %s
-                시선: %s
-                포즈: %s
-                소품: %s
-                배경: %s
-                조명·톤: %s
-                """.formatted(
-                image.situationEmotion(),
-                image.gaze(),
-                image.pose(),
-                image.props(),
-                image.background(),
-                image.lightingTone()
-        );
-    }
 }

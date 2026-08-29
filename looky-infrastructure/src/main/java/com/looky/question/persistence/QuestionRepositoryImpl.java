@@ -46,10 +46,12 @@ public class QuestionRepositoryImpl implements QuestionRepository {
     }
 
     private QuestionRecord toRecord(QuestionJpaEntity question, List<AnswerOptionJpaEntity> options, SubmitterType submitterType) {
-        String content = submitterType == SubmitterType.SELF ? question.getContentSelf() : question.getContentPeer();
-        String contentTemplate = submitterType == SubmitterType.SELF
-                ? question.getContentSelfTemplate()
-                : question.getContentPeerTemplate();
+        String content = contentFor(submitterType, question.getContentSelf(), question.getContentPeer());
+        String contentTemplate = contentFor(
+                submitterType,
+                question.getContentSelfTemplate(),
+                question.getContentPeerTemplate()
+        );
 
         return new QuestionRecord(
                 question.getId(),
@@ -61,9 +63,16 @@ public class QuestionRepositoryImpl implements QuestionRepository {
                         .map(option -> new QuestionRecord.AnswerOptionRecord(
                                 option.getId(),
                                 option.getSequence(),
-                                submitterType == SubmitterType.SELF ? option.getContentSelf() : option.getContentPeer()
+                                contentFor(submitterType, option.getContentSelf(), option.getContentPeer())
                         ))
                         .toList()
         );
+    }
+
+    private static String contentFor(SubmitterType submitterType, String selfContent, String peerContent) {
+        if (submitterType == SubmitterType.SELF) {
+            return selfContent;
+        }
+        return peerContent;
     }
 }

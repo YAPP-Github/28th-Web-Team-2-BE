@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ponytail Audit"
+  short_description: "Audit repositories for bloat"
+  default_prompt: "Use $ponytail-audit to find removable complexity across this repo."

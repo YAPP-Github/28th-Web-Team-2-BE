@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ponytail Help"
+  short_description: "Show Ponytail command reference"
+  default_prompt: "Use $ponytail-help to show the Ponytail modes and commands."
