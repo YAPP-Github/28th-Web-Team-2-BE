@@ -23,7 +23,7 @@ public record CreateSurveyResponse(
 ) {
     public static CreateSurveyResponse from(SurveyCreatedResult result) {
         String surveyCode = result.surveyCode();
-        String userNickname = result.userNickname() == null ? null : result.userNickname().trim();
+        String userNickname = trimNickname(result.userNickname());
         return new CreateSurveyResponse(
                 surveyCode,
                 "https://looky.my/" + surveyCode,
@@ -32,5 +32,12 @@ public record CreateSurveyResponse(
                 result.resultAvailableAt(),
                 result.createdAt()
         );
+    }
+
+    private static String trimNickname(String nickname) {
+        if (nickname == null) {
+            return null;
+        }
+        return nickname.trim();
     }
 }

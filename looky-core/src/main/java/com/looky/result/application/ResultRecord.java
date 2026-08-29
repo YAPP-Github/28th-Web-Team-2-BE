@@ -6,9 +6,18 @@ public record ResultRecord(
         Long id,
         Long surveyId,
         ResultOverviewRecord overview,
-        List<ResultQuadrantRecord> quadrants
+        ResultQuadrants quadrants
 ) {
     public ResultRecord(Long id, Long surveyId, List<ResultQuadrantRecord> quadrants) {
-        this(id, surveyId, null, quadrants);
+        this(id, surveyId, null, new ResultQuadrants(quadrants));
+    }
+
+    public ResultRecord(
+            Long id,
+            Long surveyId,
+            ResultOverviewRecord overview,
+            List<ResultQuadrantRecord> quadrants
+    ) {
+        this(id, surveyId, overview, new ResultQuadrants(quadrants));
     }
 }

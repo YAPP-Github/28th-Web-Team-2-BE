@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ponytail Review"
+  short_description: "Review for removable complexity"
+  default_prompt: "Use $ponytail-review to review this diff for over-engineering only."

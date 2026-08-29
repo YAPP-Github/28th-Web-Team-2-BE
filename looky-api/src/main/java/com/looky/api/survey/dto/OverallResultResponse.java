@@ -9,7 +9,10 @@ public record OverallResultResponse(
         String tip
 ) {
     static OverallResultResponse from(ResultOverviewRecord overview) {
-        return overview == null ? null : new OverallResultResponse(
+        if (overview == null) {
+            return null;
+        }
+        return new OverallResultResponse(
                 overview.keyword(),
                 overview.analysisTitle(),
                 overview.analysisBody(),

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ponytail"
+  short_description: "Minimal viable engineering mode"
+  default_prompt: "Use $ponytail to choose the simplest working implementation."

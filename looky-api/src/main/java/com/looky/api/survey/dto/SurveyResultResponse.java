@@ -21,25 +21,40 @@ public record SurveyResultResponse(
 ) {
     public static SurveyResultResponse from(SurveyResultResult result) {
         OverallResultResponse overall = OverallResultResponse.from(result.overall());
+        String overallKeyword = null;
+        String overallAnalysis = null;
+        String actionTip = null;
+        if (overall != null) {
+            overallKeyword = overall.keyword();
+            overallAnalysis = overall.analysisBody();
+            actionTip = overall.tip();
+        }
         return new SurveyResultResponse(
                 result.surveyCode(),
                 result.resultStatus(),
                 result.quadrantImageUrls(),
                 result.quadrantInterpretations(),
                 overall,
-                overall == null ? null : overall.keyword(),
-                overall == null ? null : overall.analysisBody(),
-                overall == null ? null : overall.tip(),
-                result.quadrants() == null ? null : result.quadrants().entrySet().stream()
-                        .collect(Collectors.collectingAndThen(
-                                Collectors.toMap(
-                                        Map.Entry::getKey,
-                                        entry -> QuadrantResultResponse.from(entry.getValue()),
-                                        (left, right) -> left,
-                                        LinkedHashMap::new
-                                ),
-                                Collections::unmodifiableMap
-                        ))
+                overallKeyword,
+                overallAnalysis,
+                actionTip,
+                quadrantResponses(result)
         );
+    }
+
+    private static Map<String, QuadrantResultResponse> quadrantResponses(SurveyResultResult result) {
+        if (result.quadrants() == null) {
+            return null;
+        }
+        return result.quadrants().entrySet().stream()
+                .collect(Collectors.collectingAndThen(
+                        Collectors.toMap(
+                                Map.Entry::getKey,
+                                entry -> QuadrantResultResponse.from(entry.getValue()),
+                                (left, right) -> left,
+                                LinkedHashMap::new
+                        ),
+                        Collections::unmodifiableMap
+                ));
     }
 }

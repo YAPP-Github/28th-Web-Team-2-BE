@@ -31,7 +31,7 @@ class FlywayMigrationIntegrationTest {
              var resultSet = statement.executeQuery()) {
             resultSet.next();
 
-            assertEquals(80, resultSet.getInt("total_questions"));
+            assertEquals(280, resultSet.getInt("total_questions"));
             assertEquals(80, resultSet.getInt("active_questions"));
             assertEquals(80, resultSet.getInt("templated_active_questions"));
         }
@@ -58,6 +58,43 @@ class FlywayMigrationIntegrationTest {
             resultSet.next();
 
             assertEquals(400, resultSet.getInt(1));
+        }
+
+        try (var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement("""
+                     select
+                         version.base_asset_key,
+                         variant.variant_key,
+                         variant.asset_key,
+                         variant.sort_order
+                     from character_pack_versions version
+                     join character_packs pack on pack.id = version.pack_id
+                     join character_pack_variants variant on variant.version_id = version.id
+                     where pack.pack_key = 'pomang'
+                       and version.version = 'v1'
+                     order by variant.sort_order
+                     """);
+             var resultSet = statement.executeQuery()) {
+            String[] variantKeys = {"blind-magnifier", "hidden-letter", "open-stars", "unknown-clock"};
+            String[] assetKeys = {
+                    "character-packs/pomang/qa-20260625/variants/blind-magnifier.png",
+                    "character-packs/pomang/qa-20260625/variants/hidden-letter.png",
+                    "character-packs/pomang/qa-20260625/variants/open-stars.png",
+                    "character-packs/pomang/qa-20260625/variants/unknown-clock.png"
+            };
+
+            int variantCount = 0;
+            while (resultSet.next()) {
+                assertEquals(
+                        "character-packs/pomang/qa-20260625/base/base.png",
+                        resultSet.getString("base_asset_key")
+                );
+                assertEquals(variantKeys[variantCount], resultSet.getString("variant_key"));
+                assertEquals(assetKeys[variantCount], resultSet.getString("asset_key"));
+                assertEquals(variantCount, resultSet.getInt("sort_order"));
+                variantCount++;
+            }
+            assertEquals(4, variantCount);
         }
     }
 }

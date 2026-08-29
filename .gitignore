@@ -122,3 +122,35 @@ docs/superpowers/.DS_Store
 /looky-api/src/test/java/com/looky/api/support/spring/LocalDemoProfileIntegrationTest.java
 /looky-core/src/main/java/com/looky/result/application/ResultPromptPreview*.java
 
+# Project-shared agent configuration. Keep the pre-existing duplicate Codex skill
+# mirror local until its ownership and source-of-truth are explicitly consolidated.
+!/.agents/
+!/.agents/skills/
+!/.agents/skills/**
+!/.codex/
+!/.codex/config.toml
+!/.codex/agents/
+!/.codex/agents/**
+!/.codex/hooks.json
+!/.codex/hooks/
+!/.codex/hooks/**
+/.codex/skills/
+!/AGENTS.md
+!/looky-api/AGENTS.md
+!/looky-core/AGENTS.md
+!/looky-infrastructure/AGENTS.md
+!/looky-common/AGENTS.md
+!/CONTEXT.md
+!/README.md
+!/docs/
+!/docs/ARCHITECTURE.md
+!/docs/CODE_CONVENTION.md
+!/docs/DECISION.md
+!/docs/ENGINEERING_BASELINE.md
+!/docs/GIT_CONVENTION.md
+!/docs/adr/
+!/docs/adr/0001-api-module-boundary.md
+!/docs/agents/
+!/docs/agents/domain.md
+!/docs/agents/issue-tracker.md
+!/docs/agents/triage-labels.md

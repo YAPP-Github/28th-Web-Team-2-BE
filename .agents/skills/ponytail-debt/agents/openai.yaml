@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ponytail Debt"
+  short_description: "List deliberate shortcut debt"
+  default_prompt: "Use $ponytail-debt to list every ponytail deferral in this repo."
